@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block title %}City Management{% endblock %}
+{% block page_title %}Territory City Management{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Manage cities and view territories &amp; inventory grouped by city</p>{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'divisions:city_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Add City</a>
+{% endif %}
+<a href="{% url 'divisions:division_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Territories</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small fw-semibold mb-1">Search City</label>
+            <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="City name, code, state...">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold mb-1">State / Region</label>
+            <select name="state" class="form-select form-select-sm">
+                <option value="">All States</option>
+                {% for st in states %}
+                <option value="{{ st }}" {% if state == st %}selected{% endif %}>{{ st }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-funnel me-1"></i> Filter</button>
+            <a href="{% url 'divisions:city_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Code</th>
+                    <th>City Name</th>
+                    <th>State / Region</th>
+                    <th class="text-end">Territories</th>
+                    <th class="text-end">Total Stock</th>
+                    <th class="text-end">Available</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in cities %}
+                <tr>
+                    <td>{% if c.code %}<span class="badge bg-dark-subtle text-dark">{{ c.code }}</span>{% else %}&mdash;{% endif %}</td>
+                    <td><a href="{% url 'divisions:city_detail' c.pk %}" class="fw-semibold text-decoration-none">{{ c.name }}</a></td>
+                    <td class="small">{{ c.state|default:"—" }}</td>
+                    <td class="text-end fw-semibold">{{ c.division_count }}</td>
+                    <td class="text-end fw-bold">{{ c.total_qty }}</td>
+                    <td class="text-end text-success fw-semibold">{{ c.avail_qty }}</td>
+                    <td>{% if c.is_active %}<span class="badge bg-success-subtle text-success">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Inactive</span>{% endif %}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'divisions:city_detail' c.pk %}" class="btn btn-outline-primary btn-sm" title="View City Territories"><i class="bi bi-eye"></i></a>
+                        {% if user.is_admin_role %}
+                        <a href="{% url 'divisions:city_edit' c.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <form method="post" action="{% url 'divisions:city_delete' c.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm" data-confirm="Delete city '{{ c.name }}'? Only unused cities can be deleted." title="Delete"><i class="bi bi-trash me-1"></i>Delete</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center py-4 text-muted">No cities added yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

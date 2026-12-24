@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}Inventory Transfers{% endblock %}
+{% block page_title %}Inter-Territory Inventory Transfers{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Dispatch, track in-transit stock, and confirm cross-territory receipts without double counting</p>{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'imports_exports:export_excel' 'transfers' %}?{{ request.GET.urlencode }}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> Export</a>
+<a href="{% url 'transfers:transfer_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-arrow-left-right me-1"></i> Initiate Transfer</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+        <span class="small fw-semibold text-muted me-1"><i class="bi bi-lightning-charge me-1"></i>Quick View:</span>
+        <a href="{% url 'transfers:transfer_list' %}" class="btn btn-xs rail-chip {% if not filters.status %}active{% endif %}">All Transfers</a>
+        <a href="{% url 'transfers:transfer_list' %}?status=PENDING_APPROVAL" class="btn btn-xs rail-chip {% if filters.status == 'PENDING_APPROVAL' %}active{% endif %}">Pending Approval</a>
+        <a href="{% url 'transfers:transfer_list' %}?status=APPROVED" class="btn btn-xs rail-chip {% if filters.status == 'APPROVED' %}active{% endif %}">Approved</a>
+        <a href="{% url 'transfers:transfer_list' %}?status=IN_TRANSIT" class="btn btn-xs rail-chip {% if filters.status == 'IN_TRANSIT' %}active{% endif %}">In Transit</a>
+        <a href="{% url 'transfers:transfer_list' %}?status=RECEIVED" class="btn btn-xs rail-chip {% if filters.status == 'RECEIVED' %}active{% endif %}">Received</a>
+        <a href="{% url 'transfers:transfer_list' %}?status=CANCELLED" class="btn btn-xs rail-chip {% if filters.status == 'CANCELLED' %}active{% endif %}">Cancelled</a>
+    </div>
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Search</label>
+            <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Transfer ID, Inv ID, Item, Reason...">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Involving Territory</label>
+            <select name="division" class="form-select form-select-sm">
+                <option value="">All Territories</option>
+                {% for d in divisions %}<option value="{{ d.pk }}" {% if filters.division == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.division_name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Category</label>
+            <select name="category" class="form-select form-select-sm">
+                <option value="">All Categories</option>
+                {% for c in categories %}<option value="{{ c.pk }}" {% if filters.category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Status</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}<option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label small fw-semibold mb-1">From Date</label>
+                    <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm">
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-semibold mb-1">To Date</label>
+                    <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm">
+                </div>
+            </div>
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-funnel me-1"></i> Filter</button>
+            <a href="{% url 'transfers:transfer_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top small text-muted tabular-nums">
+        <div>
+            Filtered Totals &mdash; Transfers: <strong>{{ totals.total_records }}</strong> | Total Units: <strong class="text-primary">{{ totals.total_qty }}</strong>
+        </div>
+    </div>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Transfer ID</th>
+                    <th>Inventory Item</th>
+                    <th>Sending Territory</th>
+                    <th>Receiving Territory</th>
+                    <th class="text-end">Qty</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in page_obj %}
+                <tr>
+                    <td><a href="{% url 'transfers:transfer_detail' t.pk %}" class="fw-bold text-decoration-none">{{ t.transfer_id }}</a></td>
+                    <td>
+                        <a href="{% url 'inventory:item_detail' t.inventory_item.pk %}" class="fw-semibold text-decoration-none">{{ t.inventory_item.inventory_id }}</a>
+                        <div class="small">{{ t.inventory_item.item_name }}</div>
+                    </td>
+                    <td class="small">{{ t.sending_division.division_name }}<div class="text-muted">{{ t.sending_department.department_name }}</div></td>
+                    <td class="small">{{ t.receiving_division.division_name }}<div class="text-muted">{{ t.receiving_department.department_name }}</div></td>
+                    <td class="text-end fw-bold">{{ t.quantity_transferred }}</td>
+                    <td class="small">{{ t.transfer_date }}</td>
+                    <td>{% status_badge t.status %}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'transfers:transfer_detail' t.pk %}" class="btn btn-outline-primary btn-sm" title="View Transfer"><i class="bi bi-eye"></i></a>
+                        {% if user.is_admin_role %}
+                        <a href="{% url 'transfers:transfer_edit' t.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit Transfer"><i class="bi bi-pencil"></i></a>
+                        {% url 'transfers:transfer_delete' t.pk as del_url %}
+                        {% include 'includes/delete_button.html' with action_url=del_url entity_name='transfer' item_label=t.transfer_id extra_note='Any in-transit or unconsumed received stock movement will be reversed.' next_url=request.get_full_path %}
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center py-4 text-muted">
+                        No inter-territory transfers match the selected filters.
+                        <div class="mt-2 d-flex justify-content-center gap-2">
+                            {% if filters.q or filters.division or filters.category or filters.status or filters.start_date or filters.end_date %}
+                            <a href="{% url 'transfers:transfer_list' %}" class="btn btn-outline-secondary btn-sm">Clear Filters</a>
+                            {% endif %}
+                            {% if user.is_admin_role %}
+                            <a href="{% url 'transfers:transfer_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-arrow-left-right me-1"></i> Initiate Transfer</a>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="p-3 border-top">{% include 'includes/pagination.html' %}</div>
+</div>
+{% endblock %}

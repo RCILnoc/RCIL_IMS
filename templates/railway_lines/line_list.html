@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+{% block title %}Sections &amp; Storage{% endblock %}
+{% block page_title %}Sections &amp; Storage Locations{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Track inventory across sections, corridors, and territory storage depots</p>{% endblock %}
+{% block page_actions %}
+<a href="{% url 'railway_lines:line_compare' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-bar-chart-steps me-1"></i> Compare Lines</a>
+{% if user.is_admin_role %}
+<a href="{% url 'railway_lines:storage_create' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-plus-lg me-1"></i> Add Storage Location</a>
+<a href="{% url 'railway_lines:line_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Add Line / Section</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-3">
+    <ul class="nav nav-pills rail-workspace-tabs gap-2" role="tablist">
+        <li class="nav-item" role="presentation">
+            <a class="nav-link active" href="{% url 'railway_lines:line_list' %}">
+                <i class="bi bi-signpost-split-fill me-1"></i> Lines / Sections
+                <span class="badge rounded-pill ms-1 bg-white text-dark">{{ line_total_count }}</span>
+            </a>
+        </li>
+        <li class="nav-item" role="presentation">
+            <a class="nav-link" href="{% url 'railway_lines:storage_list' %}">
+                <i class="bi bi-archive-fill me-1"></i> Storage Locations
+                <span class="badge rounded-pill ms-1 bg-secondary-subtle text-dark">{{ storage_total_count }}</span>
+            </a>
+        </li>
+    </ul>
+</div>
+
+<div class="rail-card p-3 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small fw-semibold mb-1">Search Line / Section</label>
+            <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Line name, code, station, purpose...">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold mb-1">Territory</label>
+            <select name="division" class="form-select form-select-sm">
+                <option value="">All Territories</option>
+                {% for d in divisions %}
+                <option value="{{ d.pk }}" {% if division_id == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.division_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-funnel me-1"></i> Filter</button>
+            <a href="{% url 'railway_lines:line_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Code</th>
+                    <th>Line / Section Name</th>
+                    <th>Territory / Dept</th>
+                    <th>Station / Purpose</th>
+                    <th class="text-end">Assigned</th>
+                    <th class="text-end">Available</th>
+                    <th class="text-end">Issued to Line</th>
+                    <th class="text-end">Faulty</th>
+                    <th class="text-end">Returned</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ln in lines %}
+                <tr>
+                    <td><span class="badge bg-dark-subtle text-dark">{{ ln.line_code }}</span></td>
+                    <td>
+                        <a href="{% url 'railway_lines:line_detail' ln.pk %}" class="fw-semibold text-decoration-none">{{ ln.line_name }}</a>
+                        {% if not ln.is_active %}<span class="badge bg-secondary-subtle text-secondary ms-1">Inactive</span>{% endif %}
+                    </td>
+                    <td>
+                        <div class="small fw-semibold">{{ ln.division.division_name }}</div>
+                        <div class="small text-muted">{{ ln.department.department_name|default:"All Depts" }}</div>
+                    </td>
+                    <td>
+                        <div class="small">{{ ln.station_location }}</div>
+                        <div class="small text-muted">{{ ln.inventory_purpose|default:"General Track Operations" }}</div>
+                    </td>
+                    <td class="text-end fw-bold">{{ ln.assigned_qty }}</td>
+                    <td class="text-end text-success fw-semibold">{{ ln.available_qty }}</td>
+                    <td class="text-end text-primary">{{ ln.section_issued_total }}</td>
+                    <td class="text-end text-danger">{{ ln.faulty_qty }}</td>
+                    <td class="text-end text-info-emphasis">{{ ln.section_returned_total }}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'railway_lines:line_detail' ln.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-eye"></i></a>
+                        {% if user.is_admin_role %}
+                        <a href="{% url 'railway_lines:line_edit' ln.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-pencil"></i></a>
+                        {% url 'railway_lines:line_delete' ln.pk as del_url %}
+                        {% include 'includes/delete_button.html' with action_url=del_url entity_name='railway line' item_label=ln.line_name extra_note='Linked records will have their railway line reference cleared.' next_url=request.get_full_path %}
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="10" class="text-center py-4 text-muted">No railway lines or sections found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.paginator.count > 0 %}
+    <div class="p-3 border-top">
+        {% include 'includes/pagination.html' %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

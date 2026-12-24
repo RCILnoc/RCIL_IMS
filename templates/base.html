@@ -1,0 +1,242 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}MPLS NOC IMS{% endblock %} | {{ system_settings.organization_name|default:"MPLS NOC IMS" }}</title>
+    <link rel="icon" type="image/png" href="{% static 'img/mpls_noc_logo.png' %}">
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap/css/bootstrap.min.css' %}">
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/font/bootstrap-icons.min.css' %}">
+    <link rel="stylesheet" href="{% static 'css/railway.css' %}?v=20261216_fix1">
+    <script>
+    (function () {
+        try {
+            var saved = localStorage.getItem('mpls_ims_theme');
+            var theme = (saved === 'dark' || saved === 'light') ? saved : 'light';
+            document.documentElement.setAttribute('data-bs-theme', theme);
+        } catch (e) {}
+    })();
+    </script>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+<div class="rail-backdrop" id="railBackdrop"></div>
+
+<aside class="rail-sidebar" id="railSidebar">
+    <a href="{% url 'dashboard:index' %}" class="rail-brand">
+        <div class="rail-brand-icon">
+            <img src="{% static 'img/mpls_noc_logo.png' %}" alt="MPLS NOC IMS Logo" class="rail-brand-logo" style="width: 100%; height: 100%; object-fit: contain; display: block;">
+        </div>
+        <div class="overflow-hidden">
+            <div class="fw-bold text-truncate" style="font-size: 0.98rem;">MPLS NOC IMS</div>
+            <div class="text-white-50 text-truncate" style="font-size: 0.72rem;">Network Inventory Control</div>
+        </div>
+    </a>
+
+    <div class="rail-nav-scroll">
+        <div class="rail-nav-section">Operations</div>
+        <a href="{% url 'dashboard:index' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'dashboard' and request.resolver_match.url_name == 'index' %}active{% endif %}">
+            <i class="bi bi-speedometer2"></i><span>Dashboard</span>
+        </a>
+        <a href="{% url 'inventory:item_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'inventory' %}active{% endif %}">
+            <i class="bi bi-boxes"></i><span>Inventory &amp; Categories</span>
+        </a>
+        <a href="{% url 'outgoing:issue_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'outgoing' %}active{% endif %}">
+            <i class="bi bi-box-arrow-up-right"></i><span>Outgoing Inventory</span>
+        </a>
+        <a href="{% url 'inward:receipt_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'inward' %}active{% endif %}">
+            <i class="bi bi-box-arrow-in-down"></i><span>Received / Inward</span>
+        </a>
+        <a href="{% url 'returns:return_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'returns' %}active{% endif %}">
+            <i class="bi bi-arrow-return-left"></i><span>Returned / Faulty</span>
+        </a>
+        <a href="{% url 'transfers:transfer_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'transfers' %}active{% endif %}">
+            <i class="bi bi-arrow-left-right"></i><span>Inventory Transfers</span>
+        </a>
+
+        <div class="rail-nav-section">Network &amp; Locations</div>
+        <a href="{% url 'divisions:division_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'divisions' %}active{% endif %}">
+            <i class="bi bi-diagram-3-fill"></i><span>Territories &amp; Cities</span>
+        </a>
+        <a href="{% url 'departments:department_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'departments' %}active{% endif %}">
+            <i class="bi bi-building-gear"></i><span>Department Management</span>
+        </a>
+        <a href="{% url 'railway_lines:line_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'railway_lines' %}active{% endif %}">
+            <i class="bi bi-signpost-split-fill"></i><span>Sections &amp; Storage</span>
+        </a>
+
+        <div class="rail-nav-section">Analytics &amp; Tools</div>
+        <a href="{% url 'reports:report_hub' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'reports' %}active{% endif %}">
+            <i class="bi bi-file-earmark-bar-graph"></i><span>Reports</span>
+        </a>
+        {% if user.is_admin_role %}
+        <a href="{% url 'imports_exports:import_hub' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'imports_exports' %}active{% endif %}">
+            <i class="bi bi-file-earmark-excel-fill"></i><span>Excel Import / Export</span>
+        </a>
+        <div class="rail-nav-section">Administration</div>
+        <a href="{% url 'accounts:user_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'accounts' and 'user' in request.resolver_match.url_name %}active{% endif %}">
+            <i class="bi bi-people-fill"></i><span>User Management</span>
+        </a>
+        <a href="{% url 'audit:log_list' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'audit' %}active{% endif %}">
+            <i class="bi bi-journal-text"></i><span>Activity Logs</span>
+        </a>
+        <a href="{% url 'accounts:backup_dashboard' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'accounts' and 'backup' in request.resolver_match.url_name %}active{% endif %}">
+            <i class="bi bi-hdd-stack-fill"></i><span>Backup &amp; Restore</span>
+        </a>
+        <a href="{% url 'accounts:settings' %}" class="rail-nav-link {% if request.resolver_match.app_name == 'accounts' and request.resolver_match.url_name == 'settings' %}active{% endif %}">
+            <i class="bi bi-gear-fill"></i><span>Settings</span>
+        </a>
+        {% endif %}
+
+        <div class="rail-nav-section">Session</div>
+        <form method="post" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="rail-nav-link text-warning">
+                <i class="bi bi-box-arrow-right"></i><span>Logout</span>
+            </button>
+        </form>
+    </div>
+</aside>
+
+<div class="rail-main">
+    <header class="rail-topbar d-flex align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-2 flex-grow-1" style="max-width: 580px;">
+            <button class="btn btn-outline-secondary d-lg-none" type="button" id="sidebarToggleBtn" aria-label="Toggle navigation">
+                <i class="bi bi-list"></i>
+            </button>
+            <form action="{% url 'dashboard:global_search' %}" method="get" class="flex-grow-1">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="search" id="globalSearchInput" name="q" value="{{ request.GET.q|default:'' }}" class="form-control bg-light border-start-0 border-end-0" placeholder="Search ID, item, serial, territory...">
+                    <span class="input-group-text bg-light border-start-0 d-none d-md-flex align-items-center"><kbd class="search-kbd">/</kbd></span>
+                    <button class="btn btn-rail-primary" type="submit">Search</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            {% if user.is_admin_role %}
+            <div class="dropdown d-none d-md-block">
+                <button class="btn btn-rail-amber btn-sm dropdown-toggle d-flex align-items-center gap-1 fw-semibold" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-plus-circle-fill"></i><span>Quick Action</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li><a class="dropdown-item" href="{% url 'inventory:item_create' %}"><i class="bi bi-box-seam me-2 text-primary"></i>Add Inventory Item</a></li>
+                    <li><a class="dropdown-item" href="{% url 'outgoing:issue_create' %}"><i class="bi bi-box-arrow-up-right me-2 text-warning"></i>Issue Outgoing Stock</a></li>
+                    <li><a class="dropdown-item" href="{% url 'inward:receipt_create' %}"><i class="bi bi-box-arrow-in-down me-2 text-success"></i>Receive Inward Stock</a></li>
+                    <li><a class="dropdown-item" href="{% url 'returns:return_create' %}"><i class="bi bi-arrow-return-left me-2 text-danger"></i>Log Faulty / Return</a></li>
+                    <li><a class="dropdown-item" href="{% url 'transfers:transfer_create' %}"><i class="bi bi-arrow-left-right me-2 text-info"></i>Inter-Territory Transfer</a></li>
+                </ul>
+            </div>
+            {% endif %}
+            <button type="button"
+                    class="btn btn-sm rail-theme-toggle"
+                    id="themeToggleBtn"
+                    data-theme-toggle
+                    aria-label="Switch to Night Mode"
+                    aria-pressed="false"
+                    title="Toggle Day / Night Mode">
+                <i class="bi bi-moon-stars-fill" data-theme-icon></i>
+                <span class="d-none d-sm-inline" data-theme-label>Night</span>
+            </button>
+            <span class="badge bg-light text-dark border d-none d-xl-inline-flex align-items-center gap-1 px-2 py-1">
+                <i class="bi bi-hdd-network-fill text-primary"></i> MPLS NOC IMS
+            </span>
+            {% if user.is_admin_role %}
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 d-none d-sm-inline-flex align-items-center gap-1">
+                <i class="bi bi-shield-lock-fill"></i> Admin
+            </span>
+            {% else %}
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1 d-none d-sm-inline-flex align-items-center gap-1">
+                <i class="bi bi-eye-fill"></i> Viewer (Read-Only)
+            </span>
+            {% endif %}
+
+            <div class="dropdown">
+                <button class="btn btn-light btn-sm border dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-person-circle text-primary"></i>
+                    <span class="d-none d-md-inline fw-semibold">{{ user.full_display_name }}</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li class="px-3 py-2 border-bottom">
+                        <div class="fw-semibold">{{ user.full_display_name }}</div>
+                        <div class="small text-muted">@{{ user.username }} &middot; {{ user.role_display }}</div>
+                    </li>
+                    <li><a class="dropdown-item" href="{% url 'accounts:profile' %}"><i class="bi bi-person-gear me-2"></i>My Profile &amp; Password</a></li>
+                    {% if user.is_admin_role %}
+                    <li><a class="dropdown-item" href="{% url 'accounts:backup_dashboard' %}"><i class="bi bi-hdd-stack me-2"></i>Backup &amp; Restore</a></li>
+                    <li><a class="dropdown-item" href="{% url 'accounts:settings' %}"><i class="bi bi-sliders me-2"></i>System Settings</a></li>
+                    {% endif %}
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <form method="post" action="{% url 'accounts:logout' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Logout</button>
+                        </form>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </header>
+
+    <main class="rail-content">
+        {% if messages %}
+        <div class="mb-3">
+            {% for message in messages %}
+            <div class="alert rail-alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show shadow-sm" role="alert">
+                <i class="bi {% if message.tags == 'success' %}bi-check-circle-fill{% elif message.tags == 'error' or message.tags == 'danger' %}bi-exclamation-triangle-fill{% elif message.tags == 'warning' %}bi-exclamation-circle-fill{% else %}bi-info-circle-fill{% endif %} me-2"></i>
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h1 class="h4 fw-bold mb-0 text-dark">{% block page_title %}MPLS NOC IMS{% endblock %}</h1>
+                {% block page_subtitle %}{% endblock %}
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                {% block page_actions %}{% endblock %}
+            </div>
+        </div>
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="rail-footer px-4 py-2 border-top bg-white text-muted small d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><strong>MPLS NOC IMS</strong> &mdash; {{ system_settings.organization_name|default:"MPLS NOC IMS" }}</span>
+        <div class="d-flex align-items-center flex-wrap gap-3">
+            <span>Role: <strong>{{ user.role_display }}</strong> &middot; MPLS NOC Inventory Control</span>
+            <span class="rail-dev-watermark" title="Developed by Nitesh Mhatre"><i class="bi bi-code-slash"></i><span>Developer : Nitesh Mhatre</span></span>
+        </div>
+    </footer>
+</div>
+
+<!-- Global Confirmation Modal -->
+<div class="modal fade" id="globalConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle text-warning me-2"></i>Confirm Action</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="globalConfirmMessage">
+                Are you sure you want to proceed?
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-rail-primary btn-sm" id="globalConfirmSubmitBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{% static 'vendor/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
+<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}"></script>
+<script src="{% static 'js/railway.js' %}?v=20261210c_fix1"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

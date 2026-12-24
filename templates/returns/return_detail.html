@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{{ ret.transaction_id }}{% endblock %}
+{% block page_title %}Return &amp; Faulty Record: {{ ret.transaction_id }}{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'returns:return_edit' ret.pk %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>
+{% url 'returns:return_delete' ret.pk as del_url %}
+{% include 'includes/delete_button.html' with action_url=del_url entity_name='return record' item_label=ret.transaction_id extra_note='Stock buckets and linked outgoing return quantities will be restored.' btn_label='Delete' %}
+{% endif %}
+<a href="{% url 'returns:return_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Returns</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="rail-card p-4">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                <h2 class="h6 fw-bold mb-0">{{ ret.get_reason_for_return_display }}</h2>
+                {% status_badge ret.repair_status %}
+            </div>
+            <div class="row g-3 small">
+                <div class="col-md-4"><span class="text-muted d-block">Inventory ID</span><a href="{% url 'inventory:item_detail' ret.inventory_item.pk %}" class="fw-bold">{{ ret.inventory_item.inventory_id }}</a></div>
+                <div class="col-md-4"><span class="text-muted d-block">Item Name</span><strong>{{ ret.inventory_item.item_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Serial Number</span><strong>{{ ret.serial_number|default:"N/A" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Returned Quantity</span><strong class="fs-6">{{ ret.returned_quantity }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Source</span><strong>{{ ret.get_return_source_display }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Linked Outgoing Issue</span>{% if ret.outgoing_issue %}<a href="{% url 'outgoing:issue_detail' ret.outgoing_issue.pk %}" class="fw-semibold">{{ ret.outgoing_issue.transaction_id }}</a>{% else %}—{% endif %}</div>
+                <div class="col-md-4"><span class="text-muted d-block">Returned By</span><strong>{{ ret.returned_by_name }} ({{ ret.employee_id|default:"N/A" }})</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Email</span><strong class="text-break">{{ ret.email|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Physical Condition</span><strong>{{ ret.get_physical_condition_display }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Territory / Dept</span><strong>{{ ret.division.division_name }} / {{ ret.department.department_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Line / Station</span><strong>{{ ret.railway_line.line_name|default:"—" }} / {{ ret.station_location|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Original Issue / Return Date</span><strong>{{ ret.original_issue_date|default:"—" }} / {{ ret.return_date }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Received By</span><strong>{{ ret.received_by.username|default:"System" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Inspected By / At</span><strong>{{ ret.inspected_by.username|default:"Pending" }}{% if ret.inspected_at %} &middot; {{ ret.inspected_at|date:"Y-m-d H:i" }}{% endif %}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Resolved At</span><strong>{{ ret.resolved_at|date:"Y-m-d H:i"|default:"—" }}</strong></div>
+                <div class="col-12"><span class="text-muted d-block">Fault Description</span>{{ ret.fault_description|default:"—" }}</div>
+                <div class="col-12"><span class="text-muted d-block">Inspection Remarks</span><pre class="mb-0 font-sans small bg-body-tertiary p-2 rounded border" style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ ret.inspection_remarks|default:"No inspection remarks logged yet." }}</pre></div>
+                <div class="col-12"><span class="text-muted d-block">Final Remarks</span>{{ ret.final_remarks|default:"—" }}</div>
+                <div class="col-12 text-muted border-top pt-2">Created {{ ret.created_at|date:"Y-m-d H:i" }} &middot; Last Updated {{ ret.updated_at|date:"Y-m-d H:i" }}</div>
+                <div class="col-12 mt-2">
+                    {% render_document_card ret.supporting_document title="Material Return Note (MRN) Document" empty_message="No Material Return Note (MRN) document uploaded for this return transaction." viewer_id="mrnDocViewer" %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="rail-card p-4">
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3">Inspection &amp; Repair Workflow</h2>
+            <!-- 4-step Repair Lifecycle Stepper -->
+            <div class="repair-stepper mb-3 small">
+                <div class="repair-step {% if ret.repair_status == 'PENDING_INSPECTION' %}active{% else %}done{% endif %}">
+                    <span class="repair-step-dot">1</span>
+                    <span>Inspection</span>
+                </div>
+                <div class="repair-step {% if ret.repair_status in 'CONFIRMED_FAULTY,UNDER_REPAIR,SENT_TO_VENDOR,BEYOND_REPAIR' %}active{% elif ret.repair_status in 'REPAIR_COMPLETED,READY_FOR_REUSE,SCRAPPED' %}done{% endif %}">
+                    <span class="repair-step-dot">2</span>
+                    <span>Faulty / Repair</span>
+                </div>
+                <div class="repair-step {% if ret.repair_status == 'REPAIR_COMPLETED' %}active{% elif ret.repair_status == 'READY_FOR_REUSE' %}done{% endif %}">
+                    <span class="repair-step-dot">3</span>
+                    <span>Restocked</span>
+                </div>
+                <div class="repair-step {% if ret.repair_status in 'READY_FOR_REUSE,SCRAPPED' %}active done{% endif %}">
+                    <span class="repair-step-dot">4</span>
+                    <span>Finalized</span>
+                </div>
+            </div>
+            {% if transition_form and user.is_admin_role %}
+            <form method="post" action="{% url 'returns:return_transition' ret.pk %}">
+                {% csrf_token %}
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold" for="{{ transition_form.new_status.id_for_label }}">Update Status To</label>
+                    {{ transition_form.new_status }}
+                </div>
+                <div id="repairImpactPreview" class="alert alert-info small py-2 px-2 mb-2 d-none"></div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold" for="{{ transition_form.inspection_remarks.id_for_label }}">Inspection / Repair Remarks <span class="text-danger">*</span></label>
+                    {{ transition_form.inspection_remarks }}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="{{ transition_form.final_remarks.id_for_label }}">Final Remarks (optional)</label>
+                    {{ transition_form.final_remarks }}
+                </div>
+                <button type="submit" class="btn btn-rail-primary btn-sm w-100" data-confirm="Update repair/inspection status and move stock bucket accordingly?">
+                    <i class="bi bi-arrow-repeat me-1"></i> Apply Status Transition
+                </button>
+            </form>
+            <div class="mt-3 small text-muted">
+                <strong>Note:</strong> Marking an item as <em>Repair Completed</em> immediately restores {{ ret.returned_quantity }} unit(s) to <strong>Available Inventory</strong>. You may optionally sign off as <em>Ready for Reuse</em> after final QC.
+            </div>
+            {% elif not transition_form %}
+            <div class="alert alert-secondary small mb-0">
+                This return record is finalized as <strong>{{ ret.get_repair_status_display }}</strong>.
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0">Only Administrators can inspect, repair, approve, or scrap returned stock.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const sel = document.getElementById('id_new_status');
+    const preview = document.getElementById('repairImpactPreview');
+    if (!sel || !preview) return;
+    const currentStatus = "{{ ret.repair_status }}";
+    const qty = {{ ret.returned_quantity }};
+    const updatePreview = () => {
+        const val = sel.value;
+        let msg = '';
+        let cls = 'alert-info';
+        if (val === 'REPAIR_COMPLETED') {
+            msg = `Restores ${qty} unit(s) to Available Inventory immediately.`;
+            cls = 'alert-success';
+        } else if (val === 'READY_FOR_REUSE') {
+            if (currentStatus === 'REPAIR_COMPLETED') {
+                msg = `Confirms final QC sign-off (${qty} unit(s) already restored to Available Inventory).`;
+            } else {
+                msg = `Restores ${qty} unit(s) directly to Available Inventory.`;
+            }
+            cls = 'alert-success';
+        } else if (val === 'CONFIRMED_FAULTY' || val === 'BEYOND_REPAIR') {
+            msg = currentStatus === 'REPAIR_COMPLETED'
+                ? `Reverts ${qty} unit(s) from Available Inventory back to Faulty stock.`
+                : `Moves ${qty} unit(s) to Faulty stock.`;
+            cls = 'alert-warning';
+        } else if (val === 'UNDER_REPAIR' || val === 'SENT_TO_VENDOR') {
+            msg = currentStatus === 'REPAIR_COMPLETED'
+                ? `Moves ${qty} unit(s) from Available Inventory back to Under Repair.`
+                : `Moves ${qty} unit(s) to Under Repair.`;
+            cls = 'alert-warning';
+        } else if (val === 'SCRAPPED') {
+            msg = `Condemns ${qty} unit(s) to Scrapped and deducts from active inventory.`;
+            cls = 'alert-danger';
+        }
+        if (msg) {
+            preview.className = `alert ${cls} small py-2 px-2 mb-2`;
+            preview.textContent = msg;
+        } else {
+            preview.classList.add('d-none');
+        }
+    };
+    updatePreview();
+    sel.addEventListener('change', updatePreview);
+});
+</script>
+{% endblock %}

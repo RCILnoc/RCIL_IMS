@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block title %}Activity Logs{% endblock %}
+{% block page_title %}Immutable Activity Logs &amp; Audit Trail{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Complete chronological record of every inventory, transaction, import, and user event</p>{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Search</label>
+            <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Username, Inv ID, Tx ID, Remarks...">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Action</label>
+            <select name="action" class="form-select form-select-sm">
+                <option value="">All Actions</option>
+                {% for val, label in action_choices %}<option value="{{ val }}" {% if filters.action == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Module</label>
+            <select name="module" class="form-select form-select-sm">
+                <option value="">All Modules</option>
+                {% for m in modules %}<option value="{{ m }}" {% if filters.module == m %}selected{% endif %}>{{ m }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <div><label class="form-label small fw-semibold mb-1">From</label><input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm"></div>
+            <div><label class="form-label small fw-semibold mb-1">To</label><input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm"></div>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm">Filter</button>
+            <a href="{% url 'audit:log_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover rail-table mb-0">
+            <thead>
+                <tr>
+                    <th>Date &amp; Time</th>
+                    <th>User &amp; Role</th>
+                    <th>Module</th>
+                    <th>Action</th>
+                    <th>Inv ID / Tx ID</th>
+                    <th>Previous Value</th>
+                    <th>Updated Value</th>
+                    <th>IP Address</th>
+                    <th>Remarks</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in page_obj %}
+                <tr>
+                    <td class="small text-nowrap">{{ log.created_at|date:"Y-m-d H:i:s" }}</td>
+                    <td class="small"><strong>{{ log.username }}</strong><div class="text-muted">{{ log.user_role }}</div></td>
+                    <td class="small">{{ log.module }}</td>
+                    <td><span class="badge bg-light text-dark border">{{ log.get_action_display }}</span></td>
+                    <td class="small fw-semibold">
+                        {% if log.inventory_id %}<div>Inv: {{ log.inventory_id }}</div>{% endif %}
+                        {% if log.transaction_id %}<div>Tx: {{ log.transaction_id }}</div>{% endif %}
+                        {% if not log.inventory_id and not log.transaction_id %}—{% endif %}
+                    </td>
+                    <td class="small text-muted" style="max-width: 220px; word-break: break-word;">{{ log.previous_value|default:"—" }}</td>
+                    <td class="small" style="max-width: 220px; word-break: break-word;">{{ log.updated_value|default:"—" }}</td>
+                    <td class="small text-muted font-monospace text-nowrap">{{ log.ip_address|default:"—" }}</td>
+                    <td class="small">{{ log.remarks|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="9" class="text-center py-4 text-muted">No activity logs matching criteria.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="p-3 border-top">{% include 'includes/pagination.html' %}</div>
+</div>
+{% endblock %}

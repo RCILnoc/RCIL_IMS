@@ -1,0 +1,161 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}Outgoing Inventory{% endblock %}
+{% block page_title %}Outgoing / Issued Inventory{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Track handovers to RailTel staff, departments, and track sections</p>{% endblock %}
+{% block page_actions %}
+<a href="{% url 'outgoing:employee_records' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-person-lines-fill me-1"></i> Employee-Wise Records</a>
+{% if user.is_admin_role %}
+<a href="{% url 'imports_exports:export_excel' 'outgoing' %}?{{ request.GET.urlencode }}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> Export</a>
+<a href="{% url 'outgoing:issue_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i> Issue Inventory</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if overdue_count > 0 %}
+<div class="alert alert-danger d-flex justify-content-between align-items-center py-2 mb-3">
+    <span><i class="bi bi-alarm-fill me-2"></i><strong>{{ overdue_count }}</strong> outgoing inventory record(s) are currently <strong>OVERDUE</strong> for return.</span>
+    <a href="?status=OVERDUE" class="btn btn-danger btn-sm">View Overdue</a>
+</div>
+{% endif %}
+
+<div class="rail-card p-3 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+        <span class="small fw-semibold text-muted me-1"><i class="bi bi-lightning-charge me-1"></i>Quick View:</span>
+        <a href="{% url 'outgoing:issue_list' %}" class="btn btn-xs rail-chip {% if not filters.status and not filters.pending %}active{% endif %}">All Issues</a>
+        <a href="{% url 'outgoing:issue_list' %}?status=ISSUED" class="btn btn-xs rail-chip {% if filters.status == 'ISSUED' %}active{% endif %}">Issued</a>
+        <a href="{% url 'outgoing:issue_list' %}?status=IN_USE" class="btn btn-xs rail-chip {% if filters.status == 'IN_USE' %}active{% endif %}">In Use</a>
+        <a href="{% url 'outgoing:issue_list' %}?pending=1" class="btn btn-xs rail-chip {% if filters.pending == '1' %}active{% endif %}">Pending Return</a>
+        <a href="{% url 'outgoing:issue_list' %}?status=OVERDUE" class="btn btn-xs rail-chip {% if filters.status == 'OVERDUE' %}active{% endif %}">Overdue ({{ overdue_count }})</a>
+        <a href="{% url 'outgoing:issue_list' %}?status=FULLY_RETURNED" class="btn btn-xs rail-chip {% if filters.status == 'FULLY_RETURNED' %}active{% endif %}">Returned</a>
+        <a href="{% url 'outgoing:issue_list' %}?status=CANCELLED" class="btn btn-xs rail-chip {% if filters.status == 'CANCELLED' %}active{% endif %}">Cancelled</a>
+    </div>
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Search</label>
+            <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Tx ID, Inv ID, Emp Name/ID, Email...">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Territory</label>
+            <select name="division" class="form-select form-select-sm">
+                <option value="">All Territories</option>
+                {% for d in divisions %}<option value="{{ d.pk }}" {% if filters.division == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.division_name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Category</label>
+            <select name="category" class="form-select form-select-sm">
+                <option value="">All Categories</option>
+                {% for c in categories %}<option value="{{ c.pk }}" {% if filters.category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Status</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}<option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">From Date</label>
+            <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-md-1">
+            <div class="form-check mt-4">
+                <input class="form-check-input" type="checkbox" name="pending" value="1" id="pendingCheck" {% if filters.pending == '1' %}checked{% endif %}>
+                <label class="form-check-label small" for="pendingCheck">Pending</label>
+            </div>
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-funnel me-1"></i> Filter</button>
+            <a href="{% url 'outgoing:issue_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top small text-muted tabular-nums">
+        <div>
+            Filtered Totals &mdash; Records: <strong>{{ totals.total_records }}</strong> |
+            Issued: <strong>{{ totals.total_issued }}</strong> |
+            Returned: <strong>{{ totals.total_returned }}</strong> |
+            Active In Field: <strong class="text-primary">{{ totals.active_in_field }}</strong>
+        </div>
+    </div>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Tx ID</th>
+                    <th>Inventory Item</th>
+                    <th>Recipient</th>
+                    <th>Territory / Dept / Line</th>
+                    <th class="text-end">Issued</th>
+                    <th class="text-end">Returned</th>
+                    <th>Issue / Due Date</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for o in page_obj %}
+                <tr class="{% if o.is_overdue %}table-danger{% endif %}">
+                    <td><a href="{% url 'outgoing:issue_detail' o.pk %}" class="fw-bold text-decoration-none">{{ o.transaction_id }}</a></td>
+                    <td>
+                        <a href="{% url 'inventory:item_detail' o.inventory_item.pk %}" class="fw-semibold text-decoration-none">{{ o.inventory_item.inventory_id }}</a>
+                        <div class="small">{{ o.inventory_item.item_name }}</div>
+                        {% if o.serial_number %}<div class="small text-muted">SN: {{ o.serial_number }}</div>{% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ o.recipient_name }}</div>
+                        <div class="small text-muted">{{ o.employee_id }}{% if o.designation %} &middot; {{ o.designation }}{% endif %}</div>
+                    </td>
+                    <td class="small">
+                        <div class="fw-medium">{{ o.division.division_code }} / {{ o.department.department_name }}</div>
+                        <div class="text-muted">{{ o.railway_line.line_name|default:o.station_location|default:"—" }}</div>
+                    </td>
+                    <td class="text-end fw-bold">{{ o.quantity_issued }}</td>
+                    <td class="text-end">
+                        <div>{{ o.quantity_returned }}</div>
+                        {% if o.remaining_quantity > 0 and o.status != 'CANCELLED' %}
+                        <div class="small text-primary fw-semibold">In Field: {{ o.remaining_quantity }}</div>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        <div>Issued: {{ o.issue_date }}</div>
+                        <div class="{% if o.is_overdue %}text-danger fw-bold{% else %}text-muted{% endif %}">Due: {{ o.expected_return_date|default:"Non-Returnable / Open" }}</div>
+                    </td>
+                    <td>{% status_badge o.effective_status o.effective_status_label %}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'outgoing:issue_detail' o.pk %}" class="btn btn-outline-primary btn-sm" title="View Handover"><i class="bi bi-eye"></i></a>
+                        {% if user.is_admin_role and o.remaining_quantity > 0 and o.status != 'CANCELLED' %}
+                        <a href="{% url 'returns:return_create' %}?outgoing={{ o.pk }}" class="btn btn-outline-warning btn-sm" title="Record Return"><i class="bi bi-arrow-return-left"></i></a>
+                        {% endif %}
+                        {% if user.is_admin_role %}
+                        <a href="{% url 'outgoing:issue_edit' o.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit Issue"><i class="bi bi-pencil"></i></a>
+                        {% url 'outgoing:issue_delete' o.pk as del_url %}
+                        {% include 'includes/delete_button.html' with action_url=del_url entity_name='outgoing issue' item_label=o.transaction_id extra_note='Unreturned stock will be restored to available inventory.' next_url=request.get_full_path %}
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="text-center py-4 text-muted">
+                        No outgoing inventory records match the selected filters.
+                        <div class="mt-2 d-flex justify-content-center gap-2">
+                            {% if filters.q or filters.division or filters.category or filters.status or filters.pending or filters.start_date %}
+                            <a href="{% url 'outgoing:issue_list' %}" class="btn btn-outline-secondary btn-sm">Clear Filters</a>
+                            {% endif %}
+                            {% if user.is_admin_role %}
+                            <a href="{% url 'outgoing:issue_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i> Issue Inventory</a>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="p-3 border-top">{% include 'includes/pagination.html' %}</div>
+</div>
+{% endblock %}

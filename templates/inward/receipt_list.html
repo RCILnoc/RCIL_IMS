@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}Inward Register{% endblock %}
+{% block page_title %}Received Inventory / Inward Register{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Track incoming stock sources, inspection gates, and accepted usable inventory</p>{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'imports_exports:export_excel' 'inward' %}?{{ request.GET.urlencode }}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> Export</a>
+<a href="{% url 'inward:receipt_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-box-arrow-in-down me-1"></i> Record Inward Receipt</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+        <span class="small fw-semibold text-muted me-1"><i class="bi bi-lightning-charge me-1"></i>Quick View:</span>
+        <a href="{% url 'inward:receipt_list' %}" class="btn btn-xs rail-chip {% if not filters.status and not filters.accepted_only %}active{% endif %}">All Receipts</a>
+        <a href="{% url 'inward:receipt_list' %}?accepted_only=1" class="btn btn-xs rail-chip {% if filters.accepted_only == '1' %}active{% endif %}">Accepted (Posted)</a>
+        <a href="{% url 'inward:receipt_list' %}?status=PENDING_INSPECTION" class="btn btn-xs rail-chip {% if filters.status == 'PENDING_INSPECTION' %}active{% endif %}">Pending Inspection</a>
+        <a href="{% url 'inward:receipt_list' %}?status=RECEIVED" class="btn btn-xs rail-chip {% if filters.status == 'RECEIVED' %}active{% endif %}">Received</a>
+        <a href="{% url 'inward:receipt_list' %}?status=APPROVED" class="btn btn-xs rail-chip {% if filters.status == 'APPROVED' %}active{% endif %}">Approved</a>
+        <a href="{% url 'inward:receipt_list' %}?status=PARTIALLY_ACCEPTED" class="btn btn-xs rail-chip {% if filters.status == 'PARTIALLY_ACCEPTED' %}active{% endif %}">Partially Accepted</a>
+        <a href="{% url 'inward:receipt_list' %}?status=REJECTED" class="btn btn-xs rail-chip {% if filters.status == 'REJECTED' %}active{% endif %}">Rejected</a>
+    </div>
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Search</label>
+            <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Tx ID, Inv ID, Vendor, PO, Invoice...">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Inward Type</label>
+            <select name="inward_type" class="form-select form-select-sm">
+                <option value="">All Types</option>
+                {% for val, label in inward_types %}<option value="{{ val }}" {% if filters.inward_type == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Category</label>
+            <select name="category" class="form-select form-select-sm">
+                <option value="">All Categories</option>
+                {% for c in categories %}<option value="{{ c.pk }}" {% if filters.category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Territory</label>
+            <select name="division" class="form-select form-select-sm">
+                <option value="">All Territories</option>
+                {% for d in divisions %}<option value="{{ d.pk }}" {% if filters.division == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.division_name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Inspection Status</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}<option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">From Date</label>
+            <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-funnel me-1"></i> Filter</button>
+            <a href="{% url 'inward:receipt_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top small text-muted tabular-nums">
+        <div>
+            Filtered Totals &mdash; Receipts: <strong>{{ totals.total_records }}</strong> | Received: <strong>{{ totals.total_received }}</strong> | Accepted: <strong class="text-success">{{ totals.total_accepted }}</strong>
+        </div>
+        {% if filters.accepted_only == '1' %}
+        <span class="badge bg-success-subtle text-success border border-success-subtle">Includes Approved + Partially Accepted Receipts</span>
+        {% endif %}
+    </div>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Tx ID</th>
+                    <th>Inventory Item</th>
+                    <th>Inward Type &amp; Reason</th>
+                    <th>Source / Vendor</th>
+                    <th>Receiving Territory</th>
+                    <th class="text-end">Received</th>
+                    <th class="text-end">Accepted</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in page_obj %}
+                <tr>
+                    <td><a href="{% url 'inward:receipt_detail' r.pk %}" class="fw-bold text-decoration-none">{{ r.transaction_id }}</a></td>
+                    <td>
+                        <a href="{% url 'inventory:item_detail' r.inventory_item.pk %}" class="fw-semibold text-decoration-none">{{ r.inventory_item.inventory_id }}</a>
+                        <div class="small">{{ r.inventory_item.item_name }}</div>
+                    </td>
+                    <td class="small">
+                        <div class="fw-semibold">{{ r.get_inward_type_display }}</div>
+                        <div class="text-muted">{{ r.reason_for_receiving|truncatechars:45 }}</div>
+                    </td>
+                    <td class="small">
+                        <div>{{ r.received_from }}</div>
+                        {% if r.purchase_order_number %}<div class="text-muted">PO: {{ r.purchase_order_number }}</div>{% endif %}
+                    </td>
+                    <td class="small">{{ r.receiving_division.division_name }}<div class="text-muted">{{ r.receiving_location }}</div></td>
+                    <td class="text-end fw-bold">{{ r.quantity_received }}</td>
+                    <td class="text-end text-success fw-bold">{{ r.accepted_quantity }}</td>
+                    <td class="small">{{ r.received_date }}</td>
+                    <td>{% status_badge r.inspection_status %}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'inward:receipt_detail' r.pk %}" class="btn btn-outline-primary btn-sm" title="View Receipt"><i class="bi bi-eye"></i></a>
+                        {% if user.is_admin_role %}
+                        <a href="{% url 'inward:receipt_edit' r.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit Receipt"><i class="bi bi-pencil"></i></a>
+                        {% url 'inward:receipt_delete' r.pk as del_url %}
+                        {% include 'includes/delete_button.html' with action_url=del_url entity_name='inward receipt' item_label=r.transaction_id extra_note='Accepted stock will be reversed if still available.' next_url=request.get_full_path %}
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="10" class="text-center py-4 text-muted">
+                        No inward receipts match the selected filters.
+                        <div class="mt-2 d-flex justify-content-center gap-2">
+                            {% if filters.q or filters.inward_type or filters.category or filters.division or filters.status or filters.accepted_only or filters.start_date %}
+                            <a href="{% url 'inward:receipt_list' %}" class="btn btn-outline-secondary btn-sm">Clear Filters</a>
+                            {% endif %}
+                            {% if user.is_admin_role %}
+                            <a href="{% url 'inward:receipt_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-box-arrow-in-down me-1"></i> Record Inward Receipt</a>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="p-3 border-top">{% include 'includes/pagination.html' %}</div>
+</div>
+{% endblock %}

@@ -1,0 +1,175 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}Global Search{% endblock %}
+{% block page_title %}Global Inventory Search{% endblock %}
+{% block page_subtitle %}
+<p class="text-muted small mb-0">{% if q and q|length >= 2 %}Showing <strong>{{ total_hits }}</strong> match(es) across MPLS NOC IMS inventory, transactions, employees, territories, cities, categories, and lines for "<strong>{{ q }}</strong>"{% elif q %}Please enter at least <strong>2 characters</strong> to search across the database.{% else %}Enter an Inventory ID, Item Name, Serial Number, Part Number, Category, Employee Name/ID/Email, Territory, City, Line, or Transaction ID.{% endif %}</p>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-4">
+    <form method="get" class="d-flex gap-2">
+        <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Search across the entire railway inventory database..." autofocus>
+        <button type="submit" class="btn btn-rail-primary px-4"><i class="bi bi-search me-1"></i> Search</button>
+    </form>
+</div>
+
+{% if q %}
+<div class="row g-3">
+    {% if items %}
+    <div class="col-12">
+        <div class="rail-card overflow-hidden">
+            <div class="rail-card-header fw-bold">Inventory Master Matches ({{ items|length }})</div>
+            <div class="table-responsive">
+                <table class="table table-sm rail-table mb-0 tabular-nums">
+                    <thead><tr><th>Inv ID</th><th>Item Name</th><th>Serial / Part</th><th>Territory / Dept</th><th>Line</th><th class="text-end">Available / Total</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for item in items %}
+                        <tr>
+                            <td><a href="{% url 'inventory:item_detail' item.pk %}" class="fw-bold">{{ item.inventory_id }}</a></td>
+                            <td>{{ item.item_name }}</td>
+                            <td class="small">{{ item.serial_number|default:"—" }} / {{ item.part_number|default:"—" }}</td>
+                            <td class="small">{{ item.division.division_name }} / {{ item.department.department_name }}</td>
+                            <td class="small">{{ item.railway_line.line_name|default:"—" }}</td>
+                            <td class="text-end fw-bold">{{ item.available_quantity }} / {{ item.initial_stock_quantity }}</td>
+                            <td>
+                                <span class="stock-pct-badge stock-pct-{{ item.stock_availability_color }} me-1">
+                                    <span class="stock-pct-dot"></span>{{ item.stock_availability_pct }}%
+                                </span>
+                                {% status_badge item.inventory_status %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if outgoing %}
+    <div class="col-12">
+        <div class="rail-card overflow-hidden">
+            <div class="rail-card-header fw-bold">Outgoing Issues ({{ outgoing|length }})</div>
+            <div class="table-responsive">
+                <table class="table table-sm rail-table mb-0">
+                    <thead><tr><th>Tx ID</th><th>Item</th><th>Recipient / Emp ID</th><th>Email</th><th>Territory / Line</th><th>Qty</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for o in outgoing %}
+                        <tr>
+                            <td><a href="{% url 'outgoing:issue_detail' o.pk %}" class="fw-bold">{{ o.transaction_id }}</a></td>
+                            <td>{{ o.inventory_item.inventory_id }} - {{ o.inventory_item.item_name }}</td>
+                            <td>{{ o.recipient_name }} ({{ o.employee_id }})</td>
+                            <td class="small">{{ o.email|default:"—" }}</td>
+                            <td class="small">{{ o.division.division_code }} / {{ o.railway_line.line_name|default:"—" }}</td>
+                            <td>{{ o.quantity_issued }}</td>
+                            <td>{% status_badge o.effective_status o.effective_status_label %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if inward %}
+    <div class="col-12">
+        <div class="rail-card overflow-hidden">
+            <div class="rail-card-header fw-bold">Inward Receipts ({{ inward|length }})</div>
+            <div class="table-responsive">
+                <table class="table table-sm rail-table mb-0">
+                    <thead><tr><th>Tx ID</th><th>Item</th><th>From / Vendor</th><th>Territory</th><th>Qty Rec / Acc</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for i in inward %}
+                        <tr>
+                            <td><a href="{% url 'inward:receipt_detail' i.pk %}" class="fw-bold">{{ i.transaction_id }}</a></td>
+                            <td>{{ i.inventory_item.inventory_id }} - {{ i.inventory_item.item_name }}</td>
+                            <td>{{ i.received_from }}</td>
+                            <td>{{ i.receiving_division.division_name }}</td>
+                            <td>{{ i.quantity_received }} / {{ i.accepted_quantity }}</td>
+                            <td>{% status_badge i.inspection_status %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if returns %}
+    <div class="col-12">
+        <div class="rail-card overflow-hidden">
+            <div class="rail-card-header fw-bold">Returned &amp; Faulty Records ({{ returns|length }})</div>
+            <div class="table-responsive">
+                <table class="table table-sm rail-table mb-0">
+                    <thead><tr><th>Tx ID</th><th>Item</th><th>Returned By</th><th>Reason</th><th>Qty</th><th>Repair Status</th></tr></thead>
+                    <tbody>
+                        {% for r in returns %}
+                        <tr>
+                            <td><a href="{% url 'returns:return_detail' r.pk %}" class="fw-bold">{{ r.transaction_id }}</a></td>
+                            <td>{{ r.inventory_item.inventory_id }} - {{ r.inventory_item.item_name }}</td>
+                            <td>{{ r.returned_by_name }} ({{ r.employee_id|default:"—" }})</td>
+                            <td>{{ r.get_reason_for_return_display }}</td>
+                            <td>{{ r.returned_quantity }}</td>
+                            <td>{% status_badge r.repair_status %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if transfers %}
+    <div class="col-12">
+        <div class="rail-card overflow-hidden">
+            <div class="rail-card-header fw-bold">Inter-Territory Transfers ({{ transfers|length }})</div>
+            <div class="table-responsive">
+                <table class="table table-sm rail-table mb-0">
+                    <thead><tr><th>Transfer ID</th><th>Item</th><th>Route</th><th>Qty</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for t in transfers %}
+                        <tr>
+                            <td><a href="{% url 'transfers:transfer_detail' t.pk %}" class="fw-bold">{{ t.transfer_id }}</a></td>
+                            <td>{{ t.inventory_item.inventory_id }} - {{ t.inventory_item.item_name }}</td>
+                            <td>{{ t.sending_division.division_name }} &rarr; {{ t.receiving_division.division_name }}</td>
+                            <td>{{ t.quantity_transferred }}</td>
+                            <td>{% status_badge t.status %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if divisions or cities or categories or departments or lines %}
+    <div class="col-12">
+        <div class="rail-card p-3">
+            <div class="fw-bold mb-2">Network Entities &amp; Categories</div>
+            <div class="d-flex flex-wrap gap-2">
+                {% for d in divisions %}<a href="{% url 'divisions:division_detail' d.pk %}" class="btn btn-outline-primary btn-sm">Territory: {{ d.division_name }} ({{ d.division_code }})</a>{% endfor %}
+                {% for c in cities %}<a href="{% url 'divisions:city_detail' c.pk %}" class="btn btn-outline-info btn-sm">City: {{ c.name }}</a>{% endfor %}
+                {% for cat in categories %}<a href="{% url 'inventory:category_detail' cat.pk %}" class="btn btn-outline-success btn-sm">Cat: {{ cat.name }} ({{ cat.code }})</a>{% endfor %}
+                {% for dept in departments %}<a href="{% url 'departments:department_detail' dept.pk %}" class="btn btn-outline-secondary btn-sm">Dept: {{ dept.department_name }}</a>{% endfor %}
+                {% for ln in lines %}<a href="{% url 'railway_lines:line_detail' ln.pk %}" class="btn btn-outline-dark btn-sm">Line: {{ ln.line_name }} ({{ ln.line_code }})</a>{% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if total_hits == 0 %}
+    <div class="col-12">
+        <div class="rail-card p-5 text-center text-muted">
+            <i class="bi bi-search fs-1 d-block mb-2"></i>
+            No inventory items, transactions, employees, or railway locations matched "<strong>{{ q }}</strong>".
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

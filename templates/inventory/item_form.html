@@ -1,0 +1,491 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{{ mode }} Inventory Item{% endblock %}
+{% block page_title %}{{ mode }} Inventory Item{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Register equipment details, category, stock quantities, and territory location</p>{% endblock %}
+{% block page_actions %}
+<a href="{% url 'inventory:item_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Inventory &amp; Categories</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-4">
+    <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% submission_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <!-- Section 1: Item Identity & Classification -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-tags-fill me-1"></i> 1. Item Identity &amp; Category</h2>
+            <div class="row g-3">
+                <div class="col-md-12 col-xl-5">
+                    <label class="form-label fw-semibold" for="{{ form.item_name.id_for_label }}">{{ form.item_name.label }} <span class="text-danger">*</span></label>
+                    {{ form.item_name }}
+                    {% if form.item_name.errors %}<div class="text-danger small mt-1">{{ form.item_name.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-7 col-xl-4">
+                    <label class="form-label fw-semibold" for="{{ form.category.id_for_label }}">{{ form.category.label }} <span class="text-danger">*</span></label>
+                    <div class="input-group">
+                        {{ form.category }}
+                        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#inlineCategoryModal" title="Create New Category">
+                            <i class="bi bi-plus-lg"></i> New
+                        </button>
+                    </div>
+                    {% if form.category.errors %}<div class="text-danger small mt-1">{{ form.category.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-5 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.item_type.id_for_label }}">{{ form.item_type.label }} <span class="text-danger">*</span></label>
+                    {{ form.item_type }}
+                    {% if form.item_type.errors %}<div class="text-danger small mt-1">{{ form.item_type.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12">
+                    <div id="itemTypeHelperStrip" class="alert alert-light border small py-2 px-3 mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-info-circle text-primary"></i>
+                        <span id="itemTypeHelperText">Consumable Stock is tracked by quantity (serial numbers are optional).</span>
+                    </div>
+                </div>
+
+                {% if form.inventory_id %}
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.inventory_id.id_for_label }}">{{ form.inventory_id.label }}</label>
+                    {{ form.inventory_id }}
+                    <div class="form-text">{{ form.inventory_id.help_text }}</div>
+                    {% if form.inventory_id.errors %}<div class="text-danger small mt-1">{{ form.inventory_id.errors|join:", " }}</div>{% endif %}
+                </div>
+                {% endif %}
+                <div class="col-md-3 {% if item and item.has_device_serials %}d-none{% endif %}" id="serialNumberFieldGroup">
+                    <label class="form-label fw-semibold" for="{{ form.serial_number.id_for_label }}">
+                        {{ form.serial_number.label }}
+                        <span class="text-danger d-none" id="serialRequiredStar">*</span>
+                    </label>
+                    {{ form.serial_number }}
+                    <div class="form-text" id="serialHint">Required only for Serialized Assets (single unit).</div>
+                    {% if form.serial_number.errors %}<div class="text-danger small mt-1">{{ form.serial_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3 {% if item and item.has_device_serials %}d-none{% endif %}" id="deviceSerialFieldGroup">
+                    <label class="form-label fw-semibold" for="{{ form.device_serial_number.id_for_label }}">
+                        {{ form.device_serial_number.label }}
+                    </label>
+                    {{ form.device_serial_number }}
+                    <div class="form-text" id="deviceSerialHint">Device serial number for a single unit.</div>
+                    {% if form.device_serial_number.errors %}<div class="text-danger small mt-1">{{ form.device_serial_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3 {% if not form.master_serial_number.errors and not item.has_device_serials %}{% if not form.initial_quantity.value or form.initial_quantity.value|add:'0' <= 1 %}{% if not form.quantity.value or form.quantity.value|add:'0' <= 1 %}d-none{% endif %}{% endif %}{% endif %}" id="masterSerialFieldGroup">
+                    <label class="form-label fw-semibold" for="{{ form.master_serial_number.id_for_label }}">{{ form.master_serial_number.label }}</label>
+                    {{ form.master_serial_number }}
+                    <div class="form-text">Common Master Serial shared across all bulk lot units (qty &gt; 1).</div>
+                    {% if form.master_serial_number.errors %}<div class="text-danger small mt-1">{{ form.master_serial_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.part_number.id_for_label }}">{{ form.part_number.label }}</label>
+                    {{ form.part_number }}
+                    {% if form.part_number.errors %}<div class="text-danger small mt-1">{{ form.part_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.manufacturer.id_for_label }}">{{ form.manufacturer.label }}</label>
+                    {{ form.manufacturer }}
+                    {% if form.manufacturer.errors %}<div class="text-danger small mt-1">{{ form.manufacturer.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.model_number.id_for_label }}">{{ form.model_number.label }}</label>
+                    {{ form.model_number }}
+                    {% if form.model_number.errors %}<div class="text-danger small mt-1">{{ form.model_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ form.item_description.id_for_label }}">{{ form.item_description.label }}</label>
+                    {{ form.item_description }}
+                    {% if form.item_description.errors %}<div class="text-danger small mt-1">{{ form.item_description.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 2: Stock & Thresholds -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-boxes me-1"></i> 2. Stock Quantities &amp; Condition</h2>
+            <div class="row g-3">
+                {% if form.initial_quantity %}
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.initial_quantity.id_for_label }}">{{ form.initial_quantity.label }} <span class="text-danger">*</span></label>
+                    {{ form.initial_quantity }}
+                    <div class="form-text">{{ form.initial_quantity.help_text }}</div>
+                    {% if form.initial_quantity.errors %}<div class="text-danger small mt-1">{{ form.initial_quantity.errors|join:", " }}</div>{% endif %}
+                </div>
+                {% endif %}
+                {% if form.quantity %}
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.quantity.id_for_label }}">{{ form.quantity.label }} <span class="text-danger">*</span></label>
+                    {{ form.quantity }}
+                    <div class="form-text">
+                        {{ form.quantity.help_text }}
+                        {% if allocated_qty %}<strong>Allocated/Issued: {{ allocated_qty }}</strong>.{% endif %}
+                    </div>
+                    {% if form.quantity.errors %}<div class="text-danger small mt-1">{{ form.quantity.errors|join:", " }}</div>{% endif %}
+                </div>
+                {% endif %}
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.unit_of_measurement.id_for_label }}">{{ form.unit_of_measurement.label }} <span class="text-danger">*</span></label>
+                    {{ form.unit_of_measurement }}
+                    {% if form.unit_of_measurement.errors %}<div class="text-danger small mt-1">{{ form.unit_of_measurement.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.inventory_condition.id_for_label }}">{{ form.inventory_condition.label }} <span class="text-danger">*</span></label>
+                    {{ form.inventory_condition }}
+                    {% if form.inventory_condition.errors %}<div class="text-danger small mt-1">{{ form.inventory_condition.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-4">
+                    <label class="form-label fw-semibold" for="{{ form.low_stock_trigger_mode.id_for_label }}">{{ form.low_stock_trigger_mode.label }}</label>
+                    {{ form.low_stock_trigger_mode }}
+                    <div class="form-text" id="lowStockModeHint">Uses the global default percentage (50% by default, configurable in System Settings).</div>
+                    {% if form.low_stock_trigger_mode.errors %}<div class="text-danger small mt-1">{{ form.low_stock_trigger_mode.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-4" id="customMinQtyGroup">
+                    <label class="form-label fw-semibold" for="{{ form.minimum_stock_level.id_for_label }}">{{ form.minimum_stock_level.label }}</label>
+                    {{ form.minimum_stock_level }}
+                    <div class="form-text">Triggers Low Stock when available units drop to or below this value.</div>
+                    {% if form.minimum_stock_level.errors %}<div class="text-danger small mt-1">{{ form.minimum_stock_level.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-4" id="customPctGroup">
+                    <label class="form-label fw-semibold" for="{{ form.low_stock_threshold_pct.id_for_label }}">{{ form.low_stock_threshold_pct.label }}</label>
+                    <div class="input-group">
+                        {{ form.low_stock_threshold_pct }}
+                        <span class="input-group-text">%</span>
+                    </div>
+                    <div class="form-text">Triggers Low Stock when available stock drops to or below this percentage (1–99%).</div>
+                    {% if form.low_stock_threshold_pct.errors %}<div class="text-danger small mt-1">{{ form.low_stock_threshold_pct.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 3: Territory, Department & Location -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-geo-alt-fill me-1"></i> 3. Territory, Department &amp; Location</h2>
+            <div class="row g-3">
+                <div class="col-md-6 col-xl-4">
+                    <label class="form-label fw-semibold" for="{{ form.division.id_for_label }}">{{ form.division.label }} <span class="text-danger">*</span></label>
+                    {{ form.division }}
+                    {% if form.division.errors %}<div class="text-danger small mt-1">{{ form.division.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-4">
+                    <label class="form-label fw-semibold" for="{{ form.department.id_for_label }}">{{ form.department.label }} <span class="text-danger">*</span></label>
+                    {{ form.department }}
+                    {% if form.department.errors %}<div class="text-danger small mt-1">{{ form.department.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-4">
+                    <label class="form-label fw-semibold" for="{{ form.railway_line.id_for_label }}">{{ form.railway_line.label }}</label>
+                    {{ form.railway_line }}
+                    {% if form.railway_line.errors %}<div class="text-danger small mt-1">{{ form.railway_line.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-4">
+                    <label class="form-label fw-semibold" for="{{ form.storage_location.id_for_label }}">{{ form.storage_location.label }}</label>
+                    {{ form.storage_location }}
+                    {% if form.storage_location.errors %}<div class="text-danger small mt-1">{{ form.storage_location.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-4">
+                    <label class="form-label fw-semibold" for="{{ form.station_location.id_for_label }}">{{ form.station_location.label }}</label>
+                    {{ form.station_location }}
+                    {% if form.station_location.errors %}<div class="text-danger small mt-1">{{ form.station_location.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-4">
+                    <label class="form-label fw-semibold" for="{{ form.railway_zone.id_for_label }}">{{ form.railway_zone.label }}</label>
+                    {{ form.railway_zone }}
+                    {% if form.railway_zone.help_text %}<div class="form-text">{{ form.railway_zone.help_text }}</div>{% endif %}
+                    {% if form.railway_zone.errors %}<div class="text-danger small mt-1">{{ form.railway_zone.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 4: Purchase, Warranty, Attachments & Remarks -->
+        <div class="mb-3 border rounded-3 p-3 bg-light-subtle">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h2 class="h6 fw-bold text-primary mb-0"><i class="bi bi-calendar-check me-1"></i> 4. Optional: Purchase Order, Vendor, Warranty &amp; Attachments</h2>
+                <button class="btn btn-outline-primary btn-xs" type="button" data-bs-toggle="collapse" data-bs-target="#optionalProcurementSection" aria-expanded="{% if mode == 'Edit' or existing_attachments or form.purchase_order_number.value or form.vendor_name.value or form.warranty_details.value or form.purchase_date.value or form.warranty_expiry_date.value or form.purchase_order_number.errors or form.purchase_order_document.errors or form.warranty_invoice_document.errors or form.attachments.errors %}true{% else %}false{% endif %}">
+                    <i class="bi bi-chevron-expand me-1"></i> Show / Hide Procurement &amp; Docs
+                </button>
+            </div>
+            <div class="collapse {% if mode == 'Edit' or existing_attachments or form.purchase_order_number.value or form.vendor_name.value or form.warranty_details.value or form.purchase_date.value or form.warranty_expiry_date.value or form.purchase_order_number.errors or form.purchase_order_document.errors or form.warranty_invoice_document.errors or form.attachments.errors %}show{% endif %} mt-3 pt-3 border-top" id="optionalProcurementSection">
+            <div class="row g-3">
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.purchase_order_number.id_for_label }}">{{ form.purchase_order_number.label }}</label>
+                    {{ form.purchase_order_number }}
+                    {% if form.purchase_order_number.errors %}<div class="text-danger small mt-1">{{ form.purchase_order_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.purchase_date.id_for_label }}">{{ form.purchase_date.label }}</label>
+                    {{ form.purchase_date }}
+                    {% if form.purchase_date.errors %}<div class="text-danger small mt-1">{{ form.purchase_date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.vendor_name.id_for_label }}">{{ form.vendor_name.label }}</label>
+                    {{ form.vendor_name }}
+                    {% if form.vendor_name.errors %}<div class="text-danger small mt-1">{{ form.vendor_name.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.warranty_expiry_date.id_for_label }}">{{ form.warranty_expiry_date.label }}</label>
+                    {{ form.warranty_expiry_date }}
+                    {% if form.warranty_expiry_date.errors %}<div class="text-danger small mt-1">{{ form.warranty_expiry_date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.warranty_details.id_for_label }}">{{ form.warranty_details.label }}</label>
+                    {{ form.warranty_details }}
+                    {% if form.warranty_details.errors %}<div class="text-danger small mt-1">{{ form.warranty_details.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.attachments.id_for_label }}">{{ form.attachments.label }}</label>
+                    {{ form.attachments }}
+                    <div class="form-text">Upload one or more PDF, image (JPG/JPEG/PNG), or office/CSV files (max 20 MB each).</div>
+                    {% if form.attachments.errors %}<div class="text-danger small mt-1">{{ form.attachments.errors|join:", " }}</div>{% endif %}
+                </div>
+                {% if existing_attachments %}
+                <div class="col-12">
+                    <label class="form-label fw-semibold small text-muted mb-1">Existing Uploaded Attachments (check to remove; unchecked files remain preserved)</label>
+                    <div class="row g-2">
+                        {% for att in existing_attachments %}
+                        <div class="col-md-6">
+                            <div class="border rounded-3 p-2 bg-light-subtle d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                                <div class="small text-truncate">
+                                    <i class="bi bi-paperclip text-primary me-1"></i>
+                                    <a href="{{ att.file.url }}" target="_blank" rel="noopener" class="fw-semibold text-decoration-none">{{ att.file_name }}</a>
+                                    <span class="text-muted ms-1">({{ att.uploaded_at|date:"Y-m-d" }})</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <a href="{{ att.file.url }}?download=1" download="{{ att.file_name }}" class="btn btn-outline-success btn-xs" title="Download"><i class="bi bi-download"></i></a>
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="checkbox" name="remove_attachment_ids" value="{{ att.pk }}" id="rmAtt_{{ att.pk }}">
+                                        <label class="form-check-label small text-danger" for="rmAtt_{{ att.pk }}">Remove</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.purchase_order_document.id_for_label }}">{{ form.purchase_order_document.label }}</label>
+                    {{ form.purchase_order_document }}
+                    <div class="form-text">Supported formats: PDF, JPG, JPEG (max 20 MB). Preview renders immediately after file selection.</div>
+                    {% if form.purchase_order_document.errors %}<div class="text-danger small mt-1">{{ form.purchase_order_document.errors|join:", " }}</div>{% endif %}
+                    {% if item and item.purchase_order_document %}
+                    <div class="mt-2">
+                        {% render_document_card item.purchase_order_document title="Current PO Document" %}
+                        {% if form.remove_purchase_order_document %}
+                        <div class="form-check mt-2">
+                            {{ form.remove_purchase_order_document }}
+                            <label class="form-check-label small text-danger fw-medium" for="{{ form.remove_purchase_order_document.id_for_label }}">{{ form.remove_purchase_order_document.label }}</label>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% if user.is_admin_role and form.warranty_invoice_document %}
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.warranty_invoice_document.id_for_label }}">{{ form.warranty_invoice_document.label }}</label>
+                    {{ form.warranty_invoice_document }}
+                    <div class="form-text">Admin-only document upload. Supported formats: PDF, JPG, JPEG.</div>
+                    {% if form.warranty_invoice_document.errors %}<div class="text-danger small mt-1">{{ form.warranty_invoice_document.errors|join:", " }}</div>{% endif %}
+                    {% if item and item.warranty_invoice_document %}
+                    <div class="mt-2">
+                        {% render_document_card item.warranty_invoice_document title="Current Warranty Invoice" %}
+                        {% if form.remove_warranty_invoice_document %}
+                        <div class="form-check mt-2">
+                            {{ form.remove_warranty_invoice_document }}
+                            <label class="form-check-label small text-danger fw-medium" for="{{ form.remove_warranty_invoice_document.id_for_label }}">{{ form.remove_warranty_invoice_document.label }}</label>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ form.remarks.id_for_label }}">{{ form.remarks.label }}</label>
+                    {{ form.remarks }}
+                    {% if form.remarks.errors %}<div class="text-danger small mt-1">{{ form.remarks.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+            </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary"><i class="bi bi-check-lg me-1"></i> Save Inventory Record</button>
+            <a href="{% url 'inventory:item_list' %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<!-- Inline AJAX Quick Create Category Modal -->
+<div class="modal fade" id="inlineCategoryModal" tabindex="-1" aria-labelledby="inlineCategoryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="inlineCategoryQuickForm">
+                {% csrf_token %}
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title fw-bold" id="inlineCategoryModalLabel"><i class="bi bi-tags-fill text-primary me-2"></i>Create &amp; Select Category</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="inlineCategoryErrors" class="alert alert-danger small d-none"></div>
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold" for="inlineCatName">Category Name <span class="text-danger">*</span></label>
+                            <input type="text" name="name" id="inlineCatName" class="form-control" required placeholder="e.g. Optical Fiber Patch Cords">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold" for="inlineCatCode">Code <span class="text-danger">*</span></label>
+                            <input type="text" name="code" id="inlineCatCode" class="form-control" required placeholder="e.g. OFC-PC">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold" for="inlineCatDesc">Description</label>
+                            <textarea name="description" id="inlineCatDesc" class="form-control" rows="2" placeholder="Optional description..."></textarea>
+                        </div>
+                        <input type="hidden" name="is_active" value="on">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-check-lg me-1"></i> Create &amp; Select</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const typeSelect = document.getElementById('id_item_type');
+    const qtyInput = document.getElementById('id_initial_quantity') || document.getElementById('id_quantity');
+    const minInput = document.getElementById('id_minimum_stock_level');
+    const serialStar = document.getElementById('serialRequiredStar');
+    const serialHint = document.getElementById('serialHint');
+    const deviceSerialHint = document.getElementById('deviceSerialHint');
+    const serialGroup = document.getElementById('serialNumberFieldGroup');
+    const deviceSerialGroup = document.getElementById('deviceSerialFieldGroup');
+    const masterSerialGroup = document.getElementById('masterSerialFieldGroup');
+    const alreadyBulk = {% if item and item.has_device_serials %}true{% else %}false{% endif %};
+    const isEditMode = "{{ mode }}" === "Edit";
+
+    const typeHelperText = document.getElementById('itemTypeHelperText');
+
+    if (typeSelect || qtyInput) {
+        const syncTypeHints = () => {
+            const isSerialized = typeSelect ? typeSelect.value === 'SERIALIZED' : false;
+            const qtyVal = qtyInput ? Number(qtyInput.value || 0) : 1;
+            const isMultiUnit = (isSerialized && qtyVal > 1) || alreadyBulk;
+            if (typeHelperText) {
+                typeHelperText.textContent = isSerialized
+                    ? 'Serialized Asset: tracked per unique serial number. Single units enter serial here; qty > 1 enters bulk serials on the next step or during issue.'
+                    : 'Consumable Stock: tracked by total quantity. Serial numbers are optional and can also be added when issuing stock.';
+            }
+            if (masterSerialGroup) {
+                masterSerialGroup.classList.toggle('d-none', !isMultiUnit);
+            }
+            if (!isEditMode && !alreadyBulk) {
+                if (serialGroup) serialGroup.classList.toggle('d-none', isMultiUnit);
+                if (deviceSerialGroup) deviceSerialGroup.classList.toggle('d-none', isMultiUnit);
+            }
+            if (serialStar) serialStar.classList.toggle('d-none', !isSerialized || isMultiUnit);
+            if (serialHint) {
+                if (isMultiUnit) {
+                    serialHint.textContent = `Quantity = ${qtyVal}: each device serial & serial number will be entered on the next page.`;
+                    serialHint.className = 'form-text text-info-emphasis fw-medium';
+                } else if (isSerialized) {
+                    serialHint.textContent = 'Mandatory for single-unit Serialized Assets.';
+                    serialHint.className = 'form-text text-primary fw-medium';
+                } else {
+                    serialHint.textContent = 'Optional for Consumable Stock (serials can also be added when issuing).';
+                    serialHint.className = 'form-text';
+                }
+            }
+            if (deviceSerialHint) {
+                if (isMultiUnit) {
+                    deviceSerialHint.textContent = 'Entered per device on Page 2 (existing unit #1 preserved if expanding).';
+                    deviceSerialHint.className = 'form-text text-info-emphasis fw-medium';
+                } else {
+                    deviceSerialHint.textContent = 'Device serial number for a single unit (optional).';
+                    deviceSerialHint.className = 'form-text';
+                }
+            }
+            if (isSerialized && minInput && Number(minInput.value) === 5) {
+                minInput.value = 0;
+            }
+        };
+        syncTypeHints();
+        if (typeSelect) typeSelect.addEventListener('change', syncTypeHints);
+        if (qtyInput) {
+            qtyInput.addEventListener('input', syncTypeHints);
+            qtyInput.addEventListener('change', syncTypeHints);
+        }
+    }
+
+    // Dynamic Low-Stock Trigger Mode field visibility
+    const lowModeSelect = document.getElementById('id_low_stock_trigger_mode');
+    const customMinQtyGroup = document.getElementById('customMinQtyGroup');
+    const customPctGroup = document.getElementById('customPctGroup');
+    const lowStockModeHint = document.getElementById('lowStockModeHint');
+    if (lowModeSelect) {
+        const syncLowStockFields = () => {
+            const mode = lowModeSelect.value || 'DEFAULT_PERCENT';
+            if (customMinQtyGroup) customMinQtyGroup.classList.toggle('d-none', mode !== 'CUSTOM_QTY');
+            if (customPctGroup) customPctGroup.classList.toggle('d-none', mode !== 'CUSTOM_PERCENT');
+            if (lowStockModeHint) {
+                if (mode === 'DEFAULT_PERCENT') {
+                    lowStockModeHint.textContent = 'Automatically triggers Low Stock using the System Settings default percentage (50% by default).';
+                } else if (mode === 'CUSTOM_QTY') {
+                    lowStockModeHint.textContent = 'Overrides the default % rule with your custom minimum unit quantity.';
+                } else if (mode === 'CUSTOM_PERCENT') {
+                    lowStockModeHint.textContent = 'Overrides the default % rule with a custom percentage threshold for this item.';
+                } else {
+                    lowStockModeHint.textContent = 'Low-stock alerts are disabled for this item.';
+                }
+            }
+        };
+        syncLowStockFields();
+        lowModeSelect.addEventListener('change', syncLowStockFields);
+    }
+
+    // Inline AJAX Category Quick Create
+    const catForm = document.getElementById('inlineCategoryQuickForm');
+    const catModalEl = document.getElementById('inlineCategoryModal');
+    const catErrBox = document.getElementById('inlineCategoryErrors');
+    const catSelect = document.getElementById('id_category');
+
+    if (catForm && catModalEl && catSelect) {
+        catForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            catErrBox.classList.add('d-none');
+            catErrBox.textContent = '';
+            const formData = new FormData(catForm);
+            try {
+                const resp = await fetch("{% url 'inventory:category_quick_create' %}", {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    const msgs = Object.entries(data.errors || {}).map(([k, v]) => `${k}: ${v.join(', ')}`);
+                    catErrBox.textContent = msgs.join(' | ') || 'Could not create category.';
+                    catErrBox.classList.remove('d-none');
+                    return;
+                }
+                const opt = document.createElement('option');
+                opt.value = data.id;
+                opt.textContent = data.label;
+                opt.selected = true;
+                catSelect.appendChild(opt);
+                catForm.reset();
+                const modal = bootstrap.Modal.getInstance(catModalEl);
+                if (modal) modal.hide();
+            } catch (err) {
+                catErrBox.textContent = 'Network error while creating category.';
+                catErrBox.classList.remove('d-none');
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

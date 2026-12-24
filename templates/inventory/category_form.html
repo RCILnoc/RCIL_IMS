@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}{{ mode }} Category{% endblock %}
+{% block page_title %}{{ mode }} Inventory Category{% endblock %}
+{% block page_actions %}
+<a href="{% url 'inventory:item_list' %}?tab=categories" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Inventory &amp; Categories</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-4" style="max-width: 620px;">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+        {% for field in form %}
+        <div class="mb-3">
+            {% if field.name == 'is_active' %}
+            <div class="form-check form-switch">{{ field }} <label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
+            {% else %}
+            <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+            {{ field }}
+            {% endif %}
+            {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary"><i class="bi bi-check-lg me-1"></i> Save Category</button>
+            <a href="{% url 'inventory:item_list' %}?tab=categories" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

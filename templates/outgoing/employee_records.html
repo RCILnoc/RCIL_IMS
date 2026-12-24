@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block title %}Employee-Wise Issue Records{% endblock %}
+{% block page_title %}Employee-Wise Issued Inventory{% endblock %}
+{% block page_actions %}
+<a href="{% url 'outgoing:issue_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Outgoing</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-3">
+    <form method="get" class="row g-2">
+        <div class="col-md-6">
+            <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Filter by Employee Name, ID, Email, or Designation...">
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm">Search</button>
+            <a href="{% url 'outgoing:employee_records' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Employee ID</th>
+                    <th>Recipient Name</th>
+                    <th>Designation / Email</th>
+                    <th>Territory / Department</th>
+                    <th class="text-end">Total Issues</th>
+                    <th class="text-end">Total Qty Issued</th>
+                    <th class="text-end">Returned Qty</th>
+                    <th class="text-end">Overdue</th>
+                    <th class="text-end">History</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for emp in employees %}
+                <tr>
+                    <td class="fw-bold">{{ emp.employee_id }}</td>
+                    <td class="fw-semibold">{{ emp.recipient_name }}</td>
+                    <td class="small">{{ emp.designation|default:"—" }}<div class="text-muted">{{ emp.email|default:"—" }}</div></td>
+                    <td class="small">{{ emp.division__division_name }} / {{ emp.department__department_name }}</td>
+                    <td class="text-end">{{ emp.total_issues }}</td>
+                    <td class="text-end fw-bold text-primary">{{ emp.total_qty_issued }}</td>
+                    <td class="text-end text-success">{{ emp.total_qty_returned }}</td>
+                    <td class="text-end">{% if emp.overdue_count > 0 %}<span class="badge bg-danger">{{ emp.overdue_count }}</span>{% else %}0{% endif %}</td>
+                    <td class="text-end">
+                        <a href="{% url 'outgoing:issue_list' %}?q={{ emp.employee_id|urlencode }}" class="btn btn-outline-primary btn-sm">View Issues</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="9" class="text-center py-4 text-muted">No employee issue records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.paginator.count > 0 %}
+    <div class="p-3 border-top">
+        {% include 'includes/pagination.html' %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

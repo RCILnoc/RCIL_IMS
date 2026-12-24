@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}Stock Ledger{% endblock %}
+{% block page_title %}Immutable Stock Movement Ledger{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Complete chronological audit trail of opening stock, inward receipts, issues, returns, transfers, and adjustments</p>{% endblock %}
+{% block page_actions %}
+<a href="{% url 'inventory:item_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Inventory &amp; Categories</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card overflow-hidden">
+    <div class="rail-card-header bg-white">
+        <ul class="nav nav-pills rail-workspace-tabs gap-2">
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'inventory:item_list' %}?tab=items"><i class="bi bi-boxes me-1"></i> Inventory Items</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'inventory:item_list' %}?tab=categories"><i class="bi bi-tags-fill me-1"></i> Categories</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link active" href="{% url 'inventory:ledger_list' %}"><i class="bi bi-journal-check me-1"></i> Stock Ledger</a>
+            </li>
+        </ul>
+    </div>
+
+    <div class="p-3 border-bottom bg-light-subtle">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Ledger ID, Inventory ID, Item Name, Reference ID...">
+            </div>
+            <div class="col-md-4">
+                <select name="transaction_type" class="form-select form-select-sm">
+                    <option value="">All Movement Types</option>
+                    {% for val, label in tx_types %}<option value="{{ val }}" {% if tx_type == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-rail-primary btn-sm flex-grow-1">Filter</button>
+                <a href="{% url 'inventory:ledger_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Ledger ID</th>
+                    <th>Inventory Item</th>
+                    <th>Movement Type</th>
+                    <th>Reference</th>
+                    <th class="text-end">Delta</th>
+                    <th>Available (Before&rarr;After)</th>
+                    <th>Territory</th>
+                    <th>Performed By</th>
+                    <th>Timestamp</th>
+                    <th>Remarks</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in page_obj %}
+                <tr>
+                    <td class="fw-semibold">{{ l.ledger_id }}</td>
+                    <td><a href="{% url 'inventory:item_detail' l.inventory_item.pk %}" class="text-decoration-none fw-semibold">{{ l.inventory_item.inventory_id }}</a> &middot; {{ l.inventory_item.item_name }}</td>
+                    <td><span class="badge bg-light text-dark border">{{ l.get_transaction_type_display }}</span></td>
+                    <td class="fw-medium">{{ l.reference_id }}</td>
+                    <td class="text-end fw-bold {% if l.quantity_changed > 0 %}text-success{% elif l.quantity_changed < 0 %}text-danger{% endif %}">{% if l.quantity_changed > 0 %}+{% endif %}{{ l.quantity_changed }}</td>
+                    <td>{{ l.available_before }} &rarr; <strong>{{ l.available_after }}</strong></td>
+                    <td>{{ l.division.division_code }}</td>
+                    <td>{{ l.performed_by.username|default:"System" }}</td>
+                    <td class="small">{{ l.created_at|date:"Y-m-d H:i" }}</td>
+                    <td class="small text-muted">{{ l.remarks }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="10" class="text-center py-4 text-muted">No stock movements recorded yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="p-3 border-top">{% include 'includes/pagination.html' %}</div>
+</div>
+{% endblock %}

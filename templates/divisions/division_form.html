@@ -1,0 +1,203 @@
+{% extends 'base.html' %}
+{% block title %}{{ mode }} Territory{% endblock %}
+{% block page_title %}{{ mode }} Railway Territory{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Link each operating territory to its City Hub and primary in-charge contact</p>{% endblock %}
+{% block page_actions %}
+<a href="{% url 'divisions:division_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Territories &amp; Cities</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-4" style="max-width: 880px;">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-diagram-3-fill me-1"></i> 1. Territory Identity &amp; City Hub</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.division_name.id_for_label }}">{{ form.division_name.label }} <span class="text-danger">*</span></label>
+                    {{ form.division_name }}
+                    {% if form.division_name.errors %}<div class="text-danger small mt-1">{{ form.division_name.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.division_code.id_for_label }}">{{ form.division_code.label }} <span class="text-danger">*</span></label>
+                    {{ form.division_code }}
+                    {% if form.division_code.errors %}<div class="text-danger small mt-1">{{ form.division_code.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.railway_zone.id_for_label }}">{{ form.railway_zone.label }}</label>
+                    {{ form.railway_zone }}
+                    <div class="form-text">Optional section or zone identifier.</div>
+                    {% if form.railway_zone.errors %}<div class="text-danger small mt-1">{{ form.railway_zone.errors|join:", " }}</div>{% endif %}
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.city.id_for_label }}">{{ form.city.label }}</label>
+                    <div class="input-group">
+                        {{ form.city }}
+                        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#inlineCityModal" title="Quick Create New City">
+                            <i class="bi bi-plus-lg"></i> New City
+                        </button>
+                    </div>
+                    {% if form.city.errors %}<div class="text-danger small mt-1">{{ form.city.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.new_city_name.id_for_label }}">{{ form.new_city_name.label }}</label>
+                    {{ form.new_city_name }}
+                    <div class="form-text">{{ form.new_city_name.help_text }}</div>
+                    {% if form.new_city_name.errors %}<div class="text-danger small mt-1">{{ form.new_city_name.errors|join:", " }}</div>{% endif %}
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ form.location.id_for_label }}">{{ form.location.label }} <span class="text-danger">*</span></label>
+                    {{ form.location }}
+                    {% if form.location.errors %}<div class="text-danger small mt-1">{{ form.location.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-person-badge me-1"></i> 2. In-Charge &amp; Contact</h2>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.in_charge.id_for_label }}">{{ form.in_charge.label }} <span class="text-danger">*</span></label>
+                    {{ form.in_charge }}
+                    {% if form.in_charge.errors %}<div class="text-danger small mt-1">{{ form.in_charge.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.contact_number.id_for_label }}">{{ form.contact_number.label }}</label>
+                    {{ form.contact_number }}
+                    {% if form.contact_number.errors %}<div class="text-danger small mt-1">{{ form.contact_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.contact_email.id_for_label }}">{{ form.contact_email.label }}</label>
+                    {{ form.contact_email }}
+                    {% if form.contact_email.errors %}<div class="text-danger small mt-1">{{ form.contact_email.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-sliders me-1"></i> 3. Notes &amp; Status</h2>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ form.remarks.id_for_label }}">{{ form.remarks.label }}</label>
+                    {{ form.remarks }}
+                    {% if form.remarks.errors %}<div class="text-danger small mt-1">{{ form.remarks.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12">
+                    <div class="form-check form-switch">
+                        {{ form.is_active }}
+                        <label class="form-check-label fw-semibold" for="{{ form.is_active.id_for_label }}">{{ form.is_active.label }}</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary"><i class="bi bi-check-lg me-1"></i> Save Territory</button>
+            <a href="{% url 'divisions:division_list' %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<!-- Inline AJAX Quick Create City Modal -->
+<div class="modal fade" id="inlineCityModal" tabindex="-1" aria-labelledby="inlineCityModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="inlineCityQuickForm">
+                {% csrf_token %}
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title fw-bold" id="inlineCityModalLabel"><i class="bi bi-geo-alt-fill text-primary me-2"></i>Create &amp; Select City</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="inlineCityErrors" class="alert alert-danger small d-none"></div>
+                    <div class="row g-3">
+                        <div class="col-md-7">
+                            <label class="form-label fw-semibold" for="inlineCityName">City Name <span class="text-danger">*</span></label>
+                            <input type="text" name="name" id="inlineCityName" class="form-control" required placeholder="e.g. Lucknow">
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold" for="inlineCityCode">City Code</label>
+                            <input type="text" name="code" id="inlineCityCode" class="form-control" placeholder="e.g. LKO">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold" for="inlineCityState">State / Region</label>
+                            <input type="text" name="state" id="inlineCityState" class="form-control" placeholder="e.g. Uttar Pradesh">
+                        </div>
+                        <input type="hidden" name="is_active" value="on">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-rail-primary btn-sm" id="inlineCitySaveBtn"><i class="bi bi-check-lg me-1"></i> Create &amp; Select</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('inlineCityQuickForm');
+    const modalEl = document.getElementById('inlineCityModal');
+    const errBox = document.getElementById('inlineCityErrors');
+    const citySelect = document.getElementById('id_city');
+    const newCityText = document.getElementById('id_new_city_name');
+    const saveBtn = document.getElementById('inlineCitySaveBtn');
+    const cityNameInput = document.getElementById('inlineCityName');
+
+    if (form && modalEl && citySelect && typeof bootstrap !== 'undefined') {
+        modalEl.addEventListener('shown.bs.modal', function () {
+            if (cityNameInput) {
+                cityNameInput.focus();
+                cityNameInput.select();
+            }
+        });
+
+        form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            errBox.classList.add('d-none');
+            errBox.textContent = '';
+
+            if (saveBtn) saveBtn.disabled = true;
+            const formData = new FormData(form);
+            try {
+                const resp = await fetch("{% url 'divisions:city_quick_create' %}", {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    const msgs = Object.entries(data.errors || {}).map(([k, v]) => `${k}: ${v.join(', ')}`);
+                    errBox.textContent = msgs.join(' | ') || 'Could not create city.';
+                    errBox.classList.remove('d-none');
+                    return;
+                }
+                const opt = document.createElement('option');
+                opt.value = data.id;
+                opt.textContent = data.label;
+                opt.selected = true;
+                citySelect.appendChild(opt);
+                if (newCityText) newCityText.value = '';
+                form.reset();
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            } catch (err) {
+                errBox.textContent = 'Network error while creating city.';
+                errBox.classList.remove('d-none');
+            } finally {
+                if (saveBtn) saveBtn.disabled = false;
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,363 @@
+{% extends 'base.html' %}
+{% block title %}Backup &amp; Restore{% endblock %}
+{% block page_title %}Weekly Backup &amp; Disaster Recovery{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Automated weekly snapshots, portable ZIP downloads, and one-click restore if data is erased</p>{% endblock %}
+
+{% block page_actions %}
+<form method="post" action="{% url 'accounts:backup_create' %}" class="d-inline">
+    {% csrf_token %}
+    <input type="hidden" name="backup_type" value="DAILY">
+    <button type="submit" class="btn btn-rail-primary btn-sm">
+        <i class="bi bi-calendar-check me-1"></i> Run Daily Backup
+    </button>
+</form>
+<form method="post" action="{% url 'accounts:backup_create' %}" class="d-inline">
+    {% csrf_token %}
+    <input type="hidden" name="backup_type" value="WEEKLY">
+    <button type="submit" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-cloud-arrow-up-fill me-1"></i> Run Weekly Backup Now
+    </button>
+</form>
+<form method="post" action="{% url 'accounts:backup_create' %}" class="d-inline">
+    {% csrf_token %}
+    <input type="hidden" name="backup_type" value="MONTHLY">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-calendar3 me-1"></i> Monthly
+    </button>
+</form>
+<form method="post" action="{% url 'accounts:backup_create' %}" class="d-inline">
+    {% csrf_token %}
+    <input type="hidden" name="backup_type" value="MANUAL">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-archive me-1"></i> Manual Snapshot
+    </button>
+</form>
+{% endblock %}
+
+{% block content %}
+<!-- Top Status KPI Row -->
+<div class="row g-3 mb-4 tabular-nums">
+    <div class="col-md-6 col-xl-3">
+        <div class="kpi-card" style="border-left-color:{% if config.enabled %}#15803d{% else %}#64748b{% endif %};">
+            <div class="kpi-label">Weekly Auto-Backup</div>
+            <div class="kpi-value" style="font-size:1.3rem;">
+                {% if config.enabled %}
+                <span class="text-success">Enabled</span>
+                {% else %}
+                <span class="text-secondary">Paused</span>
+                {% endif %}
+            </div>
+            <div class="small text-muted">Every {{ config.day_of_week }} at {{ config.time }}</div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="kpi-card" style="border-left-color:#1d4ed8;">
+            <div class="kpi-label">Next Scheduled Run</div>
+            <div class="kpi-value" style="font-size:1.15rem;">
+                {% if config.enabled %}
+                {{ schedule.next_slot|date:"Y-m-d H:i" }}
+                {% else %}
+                Disabled
+                {% endif %}
+            </div>
+            <div class="small text-muted">Keep latest {{ config.keep_count }} weekly snapshot(s)</div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="kpi-card" style="border-left-color:#0f2439;">
+            <div class="kpi-label">Last Backup</div>
+            <div class="kpi-value" style="font-size:1.15rem;">
+                {% if config.last_backup_id %}
+                <span class="{% if config.last_backup_status == 'Success' %}text-success{% else %}text-danger{% endif %}">{{ config.last_backup_status }}</span>
+                {% else %}
+                Never run
+                {% endif %}
+            </div>
+            <div class="small text-muted text-truncate" title="{{ config.last_backup_id|default:'' }}">
+                {{ config.last_backup_id|default:"Click Run Weekly Backup Now" }}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="kpi-card" style="border-left-color:#b45309;">
+            <div class="kpi-label">Stored Snapshots</div>
+            <div class="kpi-value">{{ snapshots|length }}</div>
+            <div class="small text-muted">
+                Retention: 30 Daily &middot; 12 Weekly &middot; 12 Monthly
+                {% if encryption_enabled %}&middot; <span class="text-success fw-semibold">AES-256 Encrypted</span>{% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if db_vendor == 'postgresql' %}
+<div class="rail-card p-3 mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2 small">
+    <div>
+        <i class="bi bi-hdd-rack text-primary me-2"></i>
+        <strong>PostgreSQL Engine &amp; WAL Point-in-Time Archiving:</strong>
+        {% if wal_status.configured %}
+        <span class="badge bg-success-subtle text-success border border-success-subtle">Active ({{ wal_status.segment_count }} WAL segment{{ wal_status.segment_count|pluralize }})</span>
+        <span class="text-muted ms-2">Latest: <code>{{ wal_status.latest_segment|default:"pending" }}</code> &middot; Archive: <code>{{ wal_status.path }}</code></span>
+        {% else %}
+        <span class="badge bg-secondary-subtle text-secondary">Not Configured</span>
+        {% endif %}
+    </div>
+    {% if daily_task.registered %}
+    <div>
+        <span class="badge bg-success-subtle text-success border border-success-subtle">Daily OS Task: {{ daily_task.state }}</span>
+        {% if daily_task.next_run %}<span class="text-muted ms-1">Next: {{ daily_task.next_run }}</span>{% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Schedule + Windows Task + Upload Restore -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold mb-3"><i class="bi bi-calendar-week text-primary me-2"></i>Weekly Backup Schedule</h2>
+            <form method="post" action="{% url 'accounts:backup_schedule_update' %}">
+                {% csrf_token %}
+                <div class="row g-3">
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="id_backup_enabled" name="enabled" {% if config.enabled %}checked{% endif %}>
+                            <label class="form-check-label fw-semibold" for="id_backup_enabled">
+                                Enable Automatic Weekly Backup (runs via in-app scheduler &amp; Windows Task)
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold" for="id_day_of_week">Day of Week</label>
+                        <select name="day_of_week" id="id_day_of_week" class="form-select form-select-sm">
+                            {% for day in days_of_week %}
+                            <option value="{{ day }}" {% if config.day_of_week == day %}selected{% endif %}>{{ day }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold" for="id_backup_time">Time (24h)</label>
+                        <input type="time" name="time" id="id_backup_time" value="{{ config.time }}" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold" for="id_keep_count">Keep Weekly Count</label>
+                        <input type="number" name="keep_count" id="id_keep_count" min="1" max="104" value="{{ config.keep_count }}" class="form-control form-control-sm" required>
+                    </div>
+                    {% if win_task.supported %}
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="id_sync_win" name="sync_windows_task" checked>
+                            <label class="form-check-label small" for="id_sync_win">
+                                Also register/update Windows Task Scheduler (<code>MPLS_NOC_IMS_Weekly_Backup</code>) so backups run even when the web app is closed
+                            </label>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="mt-3 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                    <button type="submit" class="btn btn-rail-primary btn-sm">
+                        <i class="bi bi-check-circle me-1"></i> Save Schedule
+                    </button>
+                    <span class="small text-muted">Storage: <code>{{ backup_root }}</code></span>
+                </div>
+            </form>
+
+            {% if win_task.supported %}
+            <hr class="my-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="small">
+                    <strong>Windows Task Scheduler:</strong>
+                    {% if win_task.registered %}
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">Registered ({{ win_task.state }})</span>
+                    {% if win_task.next_run %}<span class="text-muted ms-1">Next OS Run: {{ win_task.next_run }}</span>{% endif %}
+                    {% else %}
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Not Registered</span>
+                    <span class="text-muted ms-1">{{ win_task.detail }}</span>
+                    {% endif %}
+                </div>
+                <form method="post" action="{% url 'accounts:backup_sync_windows_task' %}" class="d-inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-clock-history me-1"></i> Register / Sync OS Task
+                    </button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold mb-2"><i class="bi bi-upload text-danger me-2"></i>Restore From Uploaded Backup File</h2>
+            <p class="small text-muted mb-3">
+                If you saved a downloaded <code>.zip</code> backup bundle or <code>.sqlite3</code> file on another drive/USB, upload it here to restore your data.
+                A pre-restore safety snapshot of current data is created automatically first.
+            </p>
+            <form method="post" action="{% url 'accounts:backup_upload_restore' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="id_backup_file">Select Backup File (<code>.zip</code>, <code>.dump</code>, <code>.enc</code>, or <code>.sqlite3</code>)</label>
+                    <input type="file" name="backup_file" id="id_backup_file" accept=".zip,.sqlite3,.db,.dump,.enc" class="form-control form-control-sm" required>
+                </div>
+                <button type="submit"
+                        class="btn btn-danger btn-sm"
+                        data-confirm="Restore live database and media from the uploaded backup file? Current data will be backed up first to a pre-restore snapshot, then replaced.">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Validate &amp; Restore Uploaded File
+                </button>
+            </form>
+            {% if config.last_restore_at %}
+            <div class="alert alert-info py-2 px-3 small mt-3 mb-0">
+                <i class="bi bi-info-circle me-1"></i>
+                Last restore: <strong>{{ config.last_restore_source }}</strong>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Snapshots History Table -->
+<div class="rail-card overflow-hidden mb-4">
+    <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h2 class="h6 fw-bold mb-0"><i class="bi bi-layers-fill text-primary me-2"></i>Available Backup Snapshots</h2>
+            <div class="small text-muted">Each Weekly/Daily/Manual snapshot and ZIP download includes database integrity verification (PostgreSQL <code>pg_restore --list</code> or SQLite <code>PRAGMA integrity_check</code>), all media uploads &amp; PDF attachments, and configuration</div>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Snapshot ID</th>
+                    <th>Created At</th>
+                    <th>Type</th>
+                    <th>Contents Summary</th>
+                    <th>Size</th>
+                    <th>Integrity</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for snap in snapshots %}
+                <tr>
+                    <td class="text-break">
+                        <div class="fw-semibold">{{ snap.id }}</div>
+                        {% if snap.notes %}<div class="small text-muted">{{ snap.notes }}</div>{% endif %}
+                    </td>
+                    <td class="small">{{ snap.created_at|date:"Y-m-d" }}<br>{{ snap.created_at|date:"H:i:s" }}</td>
+                    <td>
+                        {% if snap.backup_type == 'DAILY' %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Daily Auto</span>
+                        {% elif snap.backup_type == 'WEEKLY' %}
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Weekly Auto</span>
+                        {% elif snap.backup_type == 'MONTHLY' %}
+                        <span class="badge bg-secondary-subtle text-dark border">Monthly Archive</span>
+                        {% elif snap.backup_type == 'PRE_RESTORE' %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Pre-Restore</span>
+                        {% elif snap.backup_type == 'MANUAL' %}
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Manual</span>
+                        {% else %}
+                        <span class="badge bg-light text-dark border">{{ snap.backup_type }}</span>
+                        {% endif %}
+                        {% if snap.encrypted %}
+                        <div class="small text-success mt-1"><i class="bi bi-shield-lock-fill me-1"></i>AES-256</div>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        {% if snap.record_counts %}
+                        <span class="me-2"><strong>{{ snap.record_counts.items|default:0 }}</strong> Items</span>
+                        <span class="me-2"><strong>{{ snap.record_counts.outgoing|default:0 }}</strong> Out</span>
+                        <span class="me-2"><strong>{{ snap.record_counts.inward|default:0 }}</strong> In</span>
+                        <span><strong>{{ snap.record_counts.users|default:0 }}</strong> Users</span>
+                        {% else %}
+                        <span class="text-muted">{{ snap.db_filename }}</span>
+                        {% endif %}
+                        {% if snap.media_files %}
+                        <div class="text-muted">{{ snap.media_files }} media file(s)</div>
+                        {% endif %}
+                    </td>
+                    <td class="small text-nowrap">{{ snap.total_size_bytes|filesizeformat }}</td>
+                    <td>
+                        {% if snap.integrity_ok %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Verified OK</span>
+                        {% else %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle" title="{{ snap.integrity_message }}">Invalid</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex flex-nowrap justify-content-end gap-1">
+                        <a href="{% url 'accounts:backup_download' snap.id %}" class="btn btn-outline-primary btn-sm px-2 text-nowrap" title="Download ZIP bundle">
+                            <i class="bi bi-download me-1"></i>ZIP
+                        </a>
+                        {% if snap.integrity_ok %}
+                        <form method="post" action="{% url 'accounts:backup_restore' snap.id %}" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit"
+                                    class="btn btn-outline-warning btn-sm px-2 text-nowrap"
+                                    data-confirm="Restore database and media from '{{ snap.id }}'? A pre-restore safety backup of current data will be saved automatically first."
+                                    title="Restore this backup">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>Restore
+                            </button>
+                        </form>
+                        {% endif %}
+                        {% url 'accounts:backup_delete' snap.id as del_url %}
+                        {% include 'includes/delete_button.html' with action_url=del_url entity_name='backup snapshot' item_label=snap.id extra_note='This permanently deletes this backup snapshot.' icon_only=True %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center py-4 text-muted">
+                        No backups created yet. Click <strong>Run Weekly Backup Now</strong> above to create your first verified snapshot.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Disaster Recovery Guide & Recent Logs -->
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold mb-3"><i class="bi bi-life-preserver text-danger me-2"></i>How to Restore If Your Data Is Erased</h2>
+            <div class="small">
+                <div class="mb-3">
+                    <div class="fw-semibold text-dark">Option 1: Web UI Restore (if you can still log in as Admin)</div>
+                    <ol class="mb-0 ps-3 text-muted">
+                        <li>Open <strong>Administration &rarr; Backup &amp; Restore</strong>.</li>
+                        <li>Find the latest <strong>Verified OK</strong> snapshot above (check the Items/Users count to confirm it has your data).</li>
+                        <li>Click <strong>Restore</strong> and confirm. A pre-restore safety snapshot is automatically saved first.</li>
+                    </ol>
+                </div>
+                <div class="mb-3">
+                    <div class="fw-semibold text-dark">Option 2: Emergency Offline Restore (if <code>db.sqlite3</code> was deleted, corrupted, or you cannot log in)</div>
+                    <ol class="mb-0 ps-3 text-muted">
+                        <li>Stop any running Django / Waitress server window.</li>
+                        <li>Open the project folder and double-click <code>scripts\run_restore_backup.bat</code> (or run in PowerShell: <code>.\.venv\Scripts\python.exe manage.py restore_backup latest</code>).</li>
+                        <li>Pick a backup number (or press Enter for the latest), type <code>RESTORE</code>, and restart the server.</li>
+                    </ol>
+                </div>
+                <div>
+                    <div class="fw-semibold text-dark">Option 3: Off-Site USB / External Drive Recovery</div>
+                    <p class="mb-0 text-muted">
+                        Periodically click <strong>ZIP</strong> on a weekly backup and copy it to a USB drive or network share.
+                        If the PC fails, re-install the project and upload that <code>.zip</code> in <em>Restore From Uploaded Backup File</em> above (or drag-and-drop it onto <code>scripts\run_restore_backup.bat</code>).
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold mb-3"><i class="bi bi-terminal text-secondary me-2"></i>Recent Backup Log (<code>logs/backup.log</code>)</h2>
+            {% if recent_logs %}
+            <pre class="bg-light border rounded p-2 small mb-0" style="max-height: 240px; overflow-y: auto; white-space: pre-wrap;">{% for line in recent_logs %}{{ line }}
+{% endfor %}</pre>
+            {% else %}
+            <p class="small text-muted mb-0">No backup log entries recorded yet.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

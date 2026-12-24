@@ -1,0 +1,447 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{{ item.inventory_id }} - {{ item.item_name }}{% endblock %}
+{% block page_title %}{{ item.inventory_id }} &mdash; {{ item.item_name }} <button type="button" class="btn btn-light btn-xs border btn-copy-inline ms-1" data-copy="{{ item.inventory_id }}" title="Copy Inventory ID"><i class="bi bi-clipboard"></i></button>{% endblock %}
+{% block page_subtitle %}
+<p class="text-muted small mb-0">
+    <a href="{% url 'inventory:category_detail' item.category.pk %}" class="text-decoration-none fw-semibold">{{ item.category.name }}</a> &middot;
+    {{ item.get_item_type_display }} &middot;
+    <a href="{% url 'divisions:division_detail' item.division.pk %}" class="text-decoration-none fw-semibold">{{ item.division.division_name }}</a>
+    {% if item.division.city %}(<a href="{% url 'divisions:city_detail' item.division.city.pk %}" class="text-decoration-none">{{ item.division.city.name }}</a>){% endif %}
+    / {{ item.department.department_name }}
+</p>
+{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'outgoing:issue_create' %}?item={{ item.pk }}" class="btn btn-rail-amber btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i> Issue Stock</a>
+<a href="{% url 'inward:receipt_create' %}?item={{ item.pk }}" class="btn btn-outline-success btn-sm"><i class="bi bi-box-arrow-in-down me-1"></i> Record Inward</a>
+<a href="{% url 'returns:return_create' %}?item={{ item.pk }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-arrow-return-left me-1"></i> Log Return / Faulty</a>
+{% if item.has_device_serials or item.item_type == 'SERIALIZED' and item.total_quantity > 1 %}
+<a href="{% url 'inventory:item_serial_entry' item.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-upc-scan me-1"></i> Manage Serials</a>
+{% endif %}
+<a href="{% url 'transfers:transfer_create' %}?item={{ item.pk }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-left-right me-1"></i> Transfer</a>
+<a href="{% url 'inventory:item_edit' item.pk %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>
+{% url 'inventory:item_delete' item.pk as del_url %}
+{% include 'includes/delete_button.html' with action_url=del_url entity_name='inventory item' item_label=item.inventory_id extra_note='Items with linked transactions must have those transactions deleted first.' btn_label='Delete' %}
+{% endif %}
+<button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-sm"><i class="bi bi-printer me-1"></i> Print</button>
+<a href="{% url 'inventory:item_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back</a>
+{% endblock %}
+
+{% block content %}
+<!-- Primary Stock Summary Row -->
+<div class="row g-3 mb-3 tabular-nums">
+    <div class="col-md-4">
+        <div class="kpi-card" style="border-left-color:#15803d;">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                <div>
+                    <div class="kpi-label">Available Stock</div>
+                    <div class="kpi-value text-success">{{ item.available_quantity }} <span class="fs-6 fw-normal text-muted">{{ item.unit_of_measurement }}</span></div>
+                </div>
+                <span class="stock-pct-badge stock-pct-{{ item.stock_availability_color }}">
+                    <span class="stock-pct-dot"></span>
+                    {{ item.stock_availability_color|title }} &ndash; {{ item.stock_availability_pct }}%
+                </span>
+            </div>
+            <div class="stock-progress mt-2">
+                <div class="stock-progress-bar stock-progress-{{ item.stock_availability_color }}" style="width: {{ item.stock_availability_pct }}%;"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="kpi-card" style="border-left-color:#1d4ed8;">
+            <div class="kpi-label">Issued / In Field</div>
+            <div class="kpi-value text-primary">{{ item.issued_quantity }} <span class="fs-6 fw-normal text-muted">{{ item.unit_of_measurement }}</span></div>
+            <div class="small text-muted">Active outgoing assignments</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="kpi-card">
+            <div class="kpi-label">Total Active / Initial</div>
+            <div class="kpi-value">{{ item.total_quantity }} <span class="fs-6 fw-normal text-muted">/ {{ item.initial_stock_quantity }}</span></div>
+            <div class="small text-muted">Low-Stock Trigger: {{ item.low_stock_rule_display }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Lifecycle Buckets Bar -->
+<div class="rail-card p-3 mb-4 tabular-nums">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 small">
+        <div>
+            <span class="text-muted">Inspection:</span>
+            <strong class="{% if item.returned_inspection_quantity > 0 %}text-info-emphasis{% endif %}">{{ item.returned_inspection_quantity }}</strong>
+        </div>
+        <div>
+            <span class="text-muted">Faulty:</span>
+            <strong class="{% if item.faulty_quantity > 0 %}text-danger{% endif %}">{{ item.faulty_quantity }}</strong>
+        </div>
+        <div>
+            <span class="text-muted">Under Repair:</span>
+            <strong class="{% if item.under_repair_quantity > 0 %}text-warning-emphasis{% endif %}">{{ item.under_repair_quantity }}</strong>
+        </div>
+        <div>
+            <span class="text-muted">In Transit:</span>
+            <strong class="{% if item.in_transit_quantity > 0 %}text-primary{% endif %}">{{ item.in_transit_quantity }}</strong>
+        </div>
+        <div>
+            <span class="text-muted">Scrapped:</span>
+            <strong class="text-muted">{{ item.scrapped_quantity }}</strong>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="rail-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2 flex-wrap gap-2">
+                <h2 class="h6 fw-bold mb-0">Item Specifications &amp; Location</h2>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="stock-pct-badge stock-pct-{{ item.stock_availability_color }}">
+                        <span class="stock-pct-dot"></span>
+                        {{ item.stock_availability_color|title }} &ndash; {{ item.stock_availability_pct }}%
+                    </span>
+                    {% status_badge item.inventory_status %}
+                </div>
+            </div>
+            <div class="row g-3 small">
+                <div class="col-md-4"><span class="text-muted d-block">Part Number</span><strong>{{ item.part_number|default:"—" }}</strong></div>
+                {% if item.has_device_serials or device_serials %}
+                <div class="col-md-4">
+                    <span class="text-muted d-block">Master Serial Number (Bulk Lot)</span>
+                    <strong>{% if item.master_serial_number %}<span class="font-monospace">{{ item.master_serial_number }}</span> <button type="button" class="btn btn-light btn-xs border btn-copy-inline ms-1" data-copy="{{ item.master_serial_number }}" title="Copy Master Serial"><i class="bi bi-clipboard"></i></button>{% else %}—{% endif %}</strong>
+                </div>
+                <div class="col-md-4"><span class="text-muted d-block">Bulk Registered Devices</span><strong>{{ device_serials|length }} Registered Units</strong></div>
+                {% else %}
+                <div class="col-md-4">
+                    <span class="text-muted d-block">Serial Number</span>
+                    <strong>{% if item.serial_number %}<span class="font-monospace">{{ item.serial_number }}</span> <button type="button" class="btn btn-light btn-xs border btn-copy-inline ms-1" data-copy="{{ item.serial_number }}" title="Copy Serial Number"><i class="bi bi-clipboard"></i></button>{% else %}N/A{% endif %}</strong>
+                </div>
+                <div class="col-md-4">
+                    <span class="text-muted d-block">Device Serial Number</span>
+                    <strong>{% if item.device_serial_number %}<span class="font-monospace">{{ item.device_serial_number }}</span> <button type="button" class="btn btn-light btn-xs border btn-copy-inline ms-1" data-copy="{{ item.device_serial_number }}" title="Copy Device Serial Number"><i class="bi bi-clipboard"></i></button>{% else %}—{% endif %}</strong>
+                </div>
+                {% if item.master_serial_number %}
+                <div class="col-md-4">
+                    <span class="text-muted d-block">Master Serial Number</span>
+                    <strong><span class="font-monospace">{{ item.master_serial_number }}</span> <button type="button" class="btn btn-light btn-xs border btn-copy-inline ms-1" data-copy="{{ item.master_serial_number }}" title="Copy Master Serial"><i class="bi bi-clipboard"></i></button></strong>
+                </div>
+                {% endif %}
+                {% endif %}
+                <div class="col-md-4"><span class="text-muted d-block">Unit of Measurement</span><strong>{{ item.unit_of_measurement }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Manufacturer</span><strong>{{ item.manufacturer|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Model Number</span><strong>{{ item.model_number|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Condition</span><strong>{{ item.get_inventory_condition_display }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Territory</span><strong>{{ item.division.division_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Department</span><strong>{{ item.department.department_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Section</span><strong>{{ item.railway_zone|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Railway Line</span><strong>{{ item.railway_line|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Station / Storage</span><strong>{{ item.station_location|default:"—" }} / {{ item.storage_location.name|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Vendor Name</span><strong>{{ item.vendor_name|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Purchase Order (PO)</span><strong>{{ item.purchase_order_number|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Purchase Date</span><strong>{{ item.purchase_date|date:"Y-m-d"|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Warranty / Expiry Date</span><strong>{{ item.warranty_expiry_date|date:"Y-m-d"|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Warranty Details</span><strong>{{ item.warranty_details|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Low-Stock Trigger / Initial / Available</span><strong>{{ item.low_stock_rule_display }} &middot; {{ item.initial_stock_quantity }} / {{ item.available_quantity }}</strong></div>
+                <div class="col-12"><span class="text-muted d-block">Description</span>{{ item.item_description|default:"—" }}</div>
+                <div class="col-12"><span class="text-muted d-block">Remarks</span>{{ item.remarks|default:"—" }}</div>
+                <div class="col-12 text-muted pt-2 border-top">
+                    Created by <strong>{{ item.created_by.username|default:"System" }}</strong> on {{ item.created_at|date:"Y-m-d H:i" }} &middot; Last updated {{ item.updated_at|date:"Y-m-d H:i" }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3">Quick Stock Adjustment</h2>
+            {% if user.is_admin_role and item.item_type == 'CONSUMABLE' %}
+            <form method="post" action="{% url 'inventory:item_adjust' item.pk %}">
+                {% csrf_token %}
+                {% submission_token %}
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Adjustment Type</label>
+                    {{ adjustment_form.adjustment_type }}
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Quantity</label>
+                    {{ adjustment_form.quantity }}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Reason / Remarks</label>
+                    {{ adjustment_form.remarks }}
+                </div>
+                <button type="submit" class="btn btn-rail-primary btn-sm w-100" data-confirm="Record this stock adjustment in the permanent Stock Ledger?">
+                    <i class="bi bi-sliders me-1"></i> Post Stock Adjustment
+                </button>
+            </form>
+            {% elif item.item_type == 'SERIALIZED' %}
+            <p class="small text-muted mb-0">Serialized assets are tracked individually (1 unit) through Outgoing, Returns, Inward, and Transfer workflows.</p>
+            {% else %}
+            <p class="small text-muted mb-0">Only Administrators can post stock adjustments.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3"><i class="bi bi-file-earmark-check me-1 text-primary"></i> PO Document</h2>
+            {% render_document_card item.purchase_order_document title="PO Document" empty_message="No PO Document attached to this inventory item." viewer_id="poDocViewer" %}
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="rail-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-shield-check me-1 text-success"></i> Warranty Invoice Document</h2>
+                <span class="badge bg-light text-dark border small">{% if user.is_admin_role %}Admin Manage + View{% else %}View Only{% endif %}</span>
+            </div>
+            {% render_document_card item.warranty_invoice_document title="Warranty Invoice" empty_message="No Warranty Invoice has been uploaded by an Administrator yet." uploaded_by=item.warranty_invoice_uploaded_by uploaded_at=item.warranty_invoice_uploaded_at viewer_id="warrantyDocViewer" %}
+            {% if user.is_admin_role %}
+            <div class="mt-3 pt-3 border-top">
+                <form method="post" action="{% url 'inventory:warranty_invoice_manage' item.pk %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <label class="form-label small fw-semibold" for="{{ warranty_form.warranty_invoice_document.id_for_label }}">
+                        {% if item.warranty_invoice_document %}Replace Warranty Invoice{% else %}Upload Warranty Invoice{% endif %} (PDF / JPG / JPEG)
+                    </label>
+                    <div class="d-flex gap-2 align-items-start flex-wrap">
+                        <div class="flex-grow-1">{{ warranty_form.warranty_invoice_document }}</div>
+                        <button type="submit" name="action" value="upload" class="btn btn-rail-primary btn-sm">
+                            <i class="bi bi-upload me-1"></i> {% if item.warranty_invoice_document %}Update{% else %}Upload{% endif %}
+                        </button>
+                    </div>
+                </form>
+                {% if item.warranty_invoice_document %}
+                <form method="post" action="{% url 'inventory:warranty_invoice_manage' item.pk %}" class="mt-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete">
+                    <button type="submit" class="btn btn-outline-danger btn-sm" data-confirm="Remove the Warranty Invoice document from {{ item.inventory_id }}?">
+                        <i class="bi bi-trash me-1"></i> Delete Warranty Invoice
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-12">
+        <div class="rail-card p-4">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3 flex-wrap gap-2">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-paperclip me-1 text-primary"></i> Uploaded Attachments ({{ attachments|length }})</h2>
+                {% if user.is_admin_role %}
+                <form method="post" action="{% url 'inventory:attachment_add' item.pk %}" enctype="multipart/form-data" class="d-flex gap-2 align-items-center flex-wrap">
+                    {% csrf_token %}
+                    <input type="file" name="attachments" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.csv,.txt" data-doc-preview="1" data-allowed-exts="pdf,jpg,jpeg,png,doc,docx,xls,xlsx,csv,txt" class="form-control form-control-sm" style="max-width: 280px;" required>
+                    <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-upload me-1"></i> Upload Attachments</button>
+                </form>
+                {% endif %}
+            </div>
+            {% if attachments %}
+            <div class="row g-3">
+                {% for att in attachments %}
+                <div class="col-lg-6">
+                    {% with att_pk_str=att.pk|stringformat:"s" %}{% render_document_card att.file title=att.file_name uploaded_by=att.uploaded_by uploaded_at=att.uploaded_at viewer_id="att_"|add:att_pk_str %}{% endwith %}
+                    {% if user.is_admin_role %}
+                    <form method="post" action="{% url 'inventory:attachment_delete' item.pk att.pk %}" class="mt-2">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger btn-xs" data-confirm="Remove attachment '{{ att.file_name }}'?">
+                            <i class="bi bi-trash me-1"></i> Delete Attachment
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0"><i class="bi bi-info-circle me-1"></i>No additional supporting attachments uploaded for this inventory record.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if item.has_device_serials or device_serials %}
+<div class="rail-card p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom pb-2 mb-3">
+        <h2 class="h6 fw-bold mb-0"><i class="bi bi-upc-scan me-1 text-primary"></i> Registered Device Serial Numbers ({{ device_serials|length }})</h2>
+        {% if user.is_admin_role and expected_serial_count > 1 %}
+        <a href="{% url 'inventory:item_serial_entry' item.pk %}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-pencil-square me-1"></i> {% if device_serials|length < expected_serial_count %}Complete{% else %}Edit{% endif %} Serial Numbers
+        </a>
+        {% endif %}
+    </div>
+    {% if device_serials|length < expected_serial_count %}
+    <div class="alert alert-warning small py-2 mb-3">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+        Only <strong>{{ device_serials|length }}</strong> of <strong>{{ expected_serial_count }}</strong> device serial numbers have been entered.
+        {% if user.is_admin_role %}
+        <a href="{% url 'inventory:item_serial_entry' item.pk %}" class="alert-link ms-1">Enter Remaining Serial Numbers</a>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% if device_serials %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="d-flex flex-wrap gap-1" id="deviceSerialStatusFilter">
+            <button type="button" class="btn btn-xs rail-chip active" data-ds-status="">All</button>
+            <button type="button" class="btn btn-xs rail-chip" data-ds-status="AVAILABLE">Available</button>
+            <button type="button" class="btn btn-xs rail-chip" data-ds-status="ISSUED">Issued</button>
+            <button type="button" class="btn btn-xs rail-chip" data-ds-status="FAULTY_REPAIR">Faulty / Repair</button>
+        </div>
+        {% if device_serials|length > 6 %}
+        <div style="max-width: 300px; width: 100%;">
+            <input type="search" id="deviceSerialFilterInput" class="form-control form-control-sm" placeholder="Filter {{ device_serials|length }} device serials...">
+        </div>
+        {% endif %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover rail-table mb-0 tabular-nums" id="deviceSerialGrid">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 90px;">Device No.</th>
+                    <th>Master Serial Number</th>
+                    <th>Device Serial Number</th>
+                    <th>Serial Number</th>
+                    <th>Unit Status</th>
+                    <th>Recorded At</th>
+                    <th>Last Updated</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ds in device_serials %}
+                <tr class="device-serial-card" data-serial-text="{{ ds.device_serial_number|default:''|lower }} {{ ds.serial_number|lower }}" data-ds-status="{{ ds.status }}">
+                    <td class="fw-bold">#{{ ds.unit_index }}</td>
+                    <td class="font-monospace small">{{ item.master_serial_number|default:"—" }}</td>
+                    <td>
+                        {% if ds.device_serial_number %}
+                        <strong class="font-monospace">{{ ds.device_serial_number }}</strong>
+                        <button type="button" class="btn btn-light btn-xs border btn-copy-inline ms-1" data-copy="{{ ds.device_serial_number }}" title="Copy {{ ds.device_serial_number }}"><i class="bi bi-clipboard"></i></button>
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <strong class="font-monospace">{{ ds.serial_number }}</strong>
+                        <button type="button" class="btn btn-light btn-xs border btn-copy-inline ms-1" data-copy="{{ ds.serial_number }}" title="Copy {{ ds.serial_number }}"><i class="bi bi-clipboard"></i></button>
+                    </td>
+                    <td class="small">
+                        {% status_badge ds.status %}
+                        {% if ds.assigned_issue %}
+                        <div class="mt-1"><a href="{% url 'outgoing:issue_detail' ds.assigned_issue.pk %}" class="text-decoration-none">{{ ds.assigned_issue.transaction_id }} ({{ ds.assigned_issue.recipient_name }})</a></div>
+                        {% elif ds.active_return %}
+                        <div class="mt-1"><a href="{% url 'returns:return_detail' ds.active_return.pk %}" class="text-decoration-none">{{ ds.active_return.transaction_id }}</a></div>
+                        {% endif %}
+                    </td>
+                    <td class="small text-muted">{{ ds.created_at|date:"Y-m-d H:i" }}</td>
+                    <td class="small text-muted">{{ ds.updated_at|date:"Y-m-d H:i" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const filterEl = document.getElementById('deviceSerialFilterInput');
+        const statusBtns = document.querySelectorAll('#deviceSerialStatusFilter [data-ds-status]');
+        const cards = document.querySelectorAll('#deviceSerialGrid .device-serial-card');
+        let activeStatus = '';
+        const applyFilter = () => {
+            const term = filterEl ? filterEl.value.trim().toLowerCase() : '';
+            cards.forEach(c => {
+                const textMatch = !term || c.dataset.serialText.includes(term);
+                const st = c.dataset.dsStatus || '';
+                const statusMatch = !activeStatus
+                    || (activeStatus === 'FAULTY_REPAIR' ? ['RETURNED_INSPECTION', 'FAULTY', 'UNDER_REPAIR'].includes(st) : st === activeStatus);
+                c.classList.toggle('d-none', !(textMatch && statusMatch));
+            });
+        };
+        if (filterEl) filterEl.addEventListener('input', applyFilter);
+        statusBtns.forEach(btn => {
+            btn.addEventListener('click', function () {
+                statusBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeStatus = btn.getAttribute('data-ds-status') || '';
+                applyFilter();
+            });
+        });
+    });
+    </script>
+    {% else %}
+    <p class="small text-muted mb-0">No individual device serial numbers recorded yet.</p>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="rail-card overflow-hidden">
+    <div class="rail-card-header">
+        <ul class="nav nav-tabs card-header-tabs" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#ledgerTab" type="button">Stock Ledger ({{ ledger_entries|length }})</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#outgoingTab" type="button">Outgoing ({{ outgoing_list|length }})</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#inwardTab" type="button">Inward ({{ inward_list|length }})</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#returnsTab" type="button">Returns / Faulty ({{ return_list|length }})</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#transfersTab" type="button">Transfers ({{ transfer_list|length }})</button></li>
+        </ul>
+    </div>
+    <div class="tab-content">
+        <div class="tab-pane fade show active table-responsive" id="ledgerTab">
+            <table class="table table-sm rail-table mb-0 tabular-nums">
+                <thead><tr><th>Ledger ID</th><th>Type</th><th>Reference</th><th>Delta</th><th>Available (Before&rarr;After)</th><th>Issued</th><th>Faulty</th><th>By</th><th>Date</th><th>Remarks</th></tr></thead>
+                <tbody>
+                    {% for l in ledger_entries %}
+                    <tr>
+                        <td class="fw-semibold">{{ l.ledger_id }}</td>
+                        <td>{{ l.get_transaction_type_display }}</td>
+                        <td>{{ l.reference_id }}</td>
+                        <td class="fw-bold {% if l.quantity_changed > 0 %}text-success{% elif l.quantity_changed < 0 %}text-danger{% endif %}">{% if l.quantity_changed > 0 %}+{% endif %}{{ l.quantity_changed }}</td>
+                        <td>{{ l.available_before }} &rarr; <strong>{{ l.available_after }}</strong></td>
+                        <td>{{ l.issued_before }} &rarr; {{ l.issued_after }}</td>
+                        <td>{{ l.faulty_before }} &rarr; {{ l.faulty_after }}</td>
+                        <td>{{ l.performed_by.username|default:"System" }}</td>
+                        <td class="small">{{ l.created_at|date:"Y-m-d H:i" }}</td>
+                        <td class="small">{{ l.remarks }}</td>
+                    </tr>
+                    {% empty %}<tr><td colspan="10" class="text-center py-3 text-muted">No ledger history yet.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="tab-pane fade table-responsive" id="outgoingTab">
+            <table class="table table-sm rail-table mb-0">
+                <thead><tr><th>Tx ID</th><th>Recipient</th><th>Emp ID</th><th>Qty</th><th>Date</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for o in outgoing_list %}
+                    <tr><td><a href="{% url 'outgoing:issue_detail' o.pk %}">{{ o.transaction_id }}</a></td><td>{{ o.recipient_name }}</td><td>{{ o.employee_id }}</td><td>{{ o.quantity_issued }}</td><td>{{ o.issue_date }}</td><td>{% status_badge o.effective_status o.effective_status_label %}</td></tr>
+                    {% empty %}<tr><td colspan="6" class="text-center py-3 text-muted">No outgoing transactions.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="tab-pane fade table-responsive" id="inwardTab">
+            <table class="table table-sm rail-table mb-0">
+                <thead><tr><th>Tx ID</th><th>Type</th><th>From</th><th>Received / Accepted</th><th>Date</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for i in inward_list %}
+                    <tr><td><a href="{% url 'inward:receipt_detail' i.pk %}">{{ i.transaction_id }}</a></td><td>{{ i.get_inward_type_display }}</td><td>{{ i.received_from }}</td><td>{{ i.quantity_received }} / {{ i.accepted_quantity }}</td><td>{{ i.received_date }}</td><td>{% status_badge i.inspection_status %}</td></tr>
+                    {% empty %}<tr><td colspan="6" class="text-center py-3 text-muted">No inward receipts.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="tab-pane fade table-responsive" id="returnsTab">
+            <table class="table table-sm rail-table mb-0">
+                <thead><tr><th>Tx ID</th><th>Returned By</th><th>Reason</th><th>Qty</th><th>Date</th><th>Repair Status</th></tr></thead>
+                <tbody>
+                    {% for r in return_list %}
+                    <tr><td><a href="{% url 'returns:return_detail' r.pk %}">{{ r.transaction_id }}</a></td><td>{{ r.returned_by_name }}</td><td>{{ r.get_reason_for_return_display }}</td><td>{{ r.returned_quantity }}</td><td>{{ r.return_date }}</td><td>{% status_badge r.repair_status %}</td></tr>
+                    {% empty %}<tr><td colspan="6" class="text-center py-3 text-muted">No return records.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="tab-pane fade table-responsive" id="transfersTab">
+            <table class="table table-sm rail-table mb-0">
+                <thead><tr><th>Transfer ID</th><th>From</th><th>To</th><th>Qty</th><th>Date</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for t in transfer_list %}
+                    <tr><td><a href="{% url 'transfers:transfer_detail' t.pk %}">{{ t.transfer_id }}</a></td><td>{{ t.sending_division.division_name }}</td><td>{{ t.receiving_division.division_name }}</td><td>{{ t.quantity_transferred }}</td><td>{{ t.transfer_date }}</td><td>{% status_badge t.status %}</td></tr>
+                    {% empty %}<tr><td colspan="6" class="text-center py-3 text-muted">No transfers recorded.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

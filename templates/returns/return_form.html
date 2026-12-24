@@ -1,0 +1,335 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{% if mode == 'Edit' %}Edit Return {{ ret.transaction_id }}{% else %}Record Returned / Faulty Item{% endif %}{% endblock %}
+{% block page_title %}{% if mode == 'Edit' %}Edit Return Record: {{ ret.transaction_id }}{% else %}Record Returned / Faulty Inventory{% endif %}{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Link an existing Outgoing Issue to auto-fill details, or log a direct store return for QC inspection</p>{% endblock %}
+{% block page_actions %}
+{% if ret %}<a href="{% url 'returns:return_detail' ret.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-eye me-1"></i> View Record</a>{% endif %}
+<a href="{% url 'returns:return_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Returns</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-4">
+    <div class="alert alert-warning small py-2 mb-3">
+        <i class="bi bi-shield-exclamation me-1"></i>
+        All returned items are initially routed to <strong>Returned / Inspection Stock (Pending Inspection)</strong>. Faulty items remain isolated until repaired and formally approved for reuse.
+    </div>
+    <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% if mode != 'Edit' %}{% submission_token %}{% endif %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+        <!-- 1. Source & Item -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-arrow-return-left me-1"></i> 1. Linked Issue &amp; Inventory Item</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.outgoing_issue.id_for_label }}">{{ form.outgoing_issue.label }}</label>
+                    {{ form.outgoing_issue }}
+                    <div class="form-text">Optional: selecting an issue auto-fills item &amp; employee details.</div>
+                    {% if form.outgoing_issue.errors %}<div class="text-danger small mt-1">{{ form.outgoing_issue.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.inventory_item.id_for_label }}">{{ form.inventory_item.label }} <span class="text-danger">*</span></label>
+                    {{ form.inventory_item }}
+                    {% if form.inventory_item.errors %}<div class="text-danger small mt-1">{{ form.inventory_item.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label fw-semibold" for="{{ form.serial_number.id_for_label }}">{{ form.serial_number.label }}</label>
+                    {{ form.serial_number }}
+                    {% if form.serial_number.errors %}<div class="text-danger small mt-1">{{ form.serial_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label fw-semibold" for="{{ form.return_source.id_for_label }}">{{ form.return_source.label }} <span class="text-danger">*</span></label>
+                    {{ form.return_source }}
+                    {% if form.return_source.errors %}<div class="text-danger small mt-1">{{ form.return_source.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="{{ form.returned_quantity.id_for_label }}">{{ form.returned_quantity.label }} <span class="text-danger">*</span></label>
+                    {{ form.returned_quantity }}
+                    {% if form.returned_quantity.errors %}<div class="text-danger small mt-1">{{ form.returned_quantity.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12">
+                    <div id="itemLiveInfoBanner" class="rail-live-banner d-none" data-autofill="return"></div>
+                </div>
+                {% if mode != 'Edit' %}
+                <div class="col-12 d-none" id="returnSerialPanel">
+                    <div class="border rounded-3 p-3 bg-light-subtle">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold small text-dark"><i class="bi bi-upc-scan text-primary me-1"></i> <span id="returnSerialTitle">Select Returned Serial Number(s) from Issue</span></span>
+                            <span class="badge bg-secondary-subtle text-dark border" id="returnSerialBadge">0 selected</span>
+                        </div>
+                        <div id="returnSerialList" class="serial-picker-grid"></div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 2. Returner & Location -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-person-check me-1"></i> 2. Returned By &amp; Location</h2>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.returned_by_name.id_for_label }}">{{ form.returned_by_name.label }} <span class="text-danger">*</span></label>
+                    {{ form.returned_by_name }}
+                    {% if form.returned_by_name.errors %}<div class="text-danger small mt-1">{{ form.returned_by_name.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.employee_id.id_for_label }}">{{ form.employee_id.label }}</label>
+                    {{ form.employee_id }}
+                    {% if form.employee_id.errors %}<div class="text-danger small mt-1">{{ form.employee_id.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+                    {{ form.email }}
+                    {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.division.id_for_label }}">{{ form.division.label }} <span class="text-danger">*</span></label>
+                    {{ form.division }}
+                    {% if form.division.errors %}<div class="text-danger small mt-1">{{ form.division.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.department.id_for_label }}">{{ form.department.label }} <span class="text-danger">*</span></label>
+                    {{ form.department }}
+                    {% if form.department.errors %}<div class="text-danger small mt-1">{{ form.department.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.railway_line.id_for_label }}">{{ form.railway_line.label }}</label>
+                    {{ form.railway_line }}
+                    {% if form.railway_line.errors %}<div class="text-danger small mt-1">{{ form.railway_line.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.station_location.id_for_label }}">{{ form.station_location.label }}</label>
+                    {{ form.station_location }}
+                    {% if form.station_location.errors %}<div class="text-danger small mt-1">{{ form.station_location.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Fault & Condition -->
+        <div class="mb-3">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-wrench-adjustable me-1"></i> 3. Condition, Reason &amp; Fault Description</h2>
+            <div class="row g-3">
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.return_date.id_for_label }}">{{ form.return_date.label }} <span class="text-danger">*</span></label>
+                    {{ form.return_date }}
+                    {% if form.return_date.errors %}<div class="text-danger small mt-1">{{ form.return_date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.original_issue_date.id_for_label }}">{{ form.original_issue_date.label }}</label>
+                    {{ form.original_issue_date }}
+                    {% if form.original_issue_date.errors %}<div class="text-danger small mt-1">{{ form.original_issue_date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.reason_for_return.id_for_label }}">{{ form.reason_for_return.label }} <span class="text-danger">*</span></label>
+                    {{ form.reason_for_return }}
+                    {% if form.reason_for_return.errors %}<div class="text-danger small mt-1">{{ form.reason_for_return.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.physical_condition.id_for_label }}">{{ form.physical_condition.label }} <span class="text-danger">*</span></label>
+                    {{ form.physical_condition }}
+                    {% if form.physical_condition.errors %}<div class="text-danger small mt-1">{{ form.physical_condition.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.supporting_document.id_for_label }}">{{ form.supporting_document.label }}</label>
+                    {{ form.supporting_document }}
+                    <div class="form-text">Upload Material Return Note (MRN) as PDF, JPG, or JPEG (max 20 MB). Preview renders before saving.</div>
+                    {% if form.supporting_document.errors %}<div class="text-danger small mt-1">{{ form.supporting_document.errors|join:", " }}</div>{% endif %}
+                    {% if ret and ret.supporting_document %}
+                    <div class="mt-2">
+                        {% render_document_card ret.supporting_document title="Current Material Return Note (MRN)" viewer_id="editMrnDoc" %}
+                        {% if form.remove_supporting_document %}
+                        <div class="form-check mt-2">
+                            {{ form.remove_supporting_document }}
+                            <label class="form-check-label small text-danger fw-medium" for="{{ form.remove_supporting_document.id_for_label }}">{{ form.remove_supporting_document.label }}</label>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ form.fault_description.id_for_label }}">{{ form.fault_description.label }}</label>
+                    {{ form.fault_description }}
+                    {% if form.fault_description.errors %}<div class="text-danger small mt-1">{{ form.fault_description.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ form.final_remarks.id_for_label }}">{{ form.final_remarks.label }}</label>
+                    {{ form.final_remarks }}
+                    {% if form.final_remarks.errors %}<div class="text-danger small mt-1">{{ form.final_remarks.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary"><i class="bi bi-check-lg me-1"></i> {% if mode == 'Edit' %}Save Return Changes{% else %}Record Return to Inspection Stock{% endif %}</button>
+            <a href="{% if ret %}{% url 'returns:return_detail' ret.pk %}{% else %}{% url 'returns:return_list' %}{% endif %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const issueSelect = document.getElementById('id_outgoing_issue');
+    if (issueSelect) {
+        issueSelect.addEventListener('change', async function () {
+            const issueId = issueSelect.value;
+            if (!issueId) return;
+            try {
+                const resp = await fetch(`/outgoing/api/issue-info/?issue_id=${encodeURIComponent(issueId)}`);
+                if (!resp.ok) return;
+                const d = await resp.json();
+                const setVal = (id, val) => {
+                    const el = document.getElementById(id);
+                    if (el && val !== undefined && val !== null) el.value = val;
+                };
+                setVal('id_inventory_item', d.inventory_item_id);
+                setVal('id_return_source', 'FROM_ISSUED');
+                setVal('id_returned_quantity', d.remaining_quantity || 1);
+                setVal('id_returned_by_name', d.returned_by_name);
+                setVal('id_employee_id', d.employee_id);
+                setVal('id_email', d.email);
+                setVal('id_station_location', d.station_location);
+                setVal('id_original_issue_date', d.issue_date);
+                setVal('id_serial_number', d.serial_number);
+                setVal('id_division', d.division_id);
+
+                const itemEl = document.getElementById('id_inventory_item');
+                if (itemEl) itemEl.dispatchEvent(new Event('change'));
+
+                // Populate issued serial checkboxes if available
+                const retPanel = document.getElementById('returnSerialPanel');
+                const retList = document.getElementById('returnSerialList');
+                const retBadge = document.getElementById('returnSerialBadge');
+                const retQtyEl = document.getElementById('id_returned_quantity');
+                const retSnEl = document.getElementById('id_serial_number');
+                if (retPanel && retList) {
+                    const assigned = d.assigned_device_serials || [];
+                    const titleEl = document.getElementById('returnSerialTitle');
+                    if (titleEl) titleEl.textContent = 'Select Returned Serial Number(s) from Issue';
+                    retList.innerHTML = '';
+                    if (assigned.length > 0) {
+                        retPanel.classList.remove('d-none');
+                        assigned.forEach(s => {
+                            const lbl = document.createElement('label');
+                            lbl.className = 'serial-picker-chip';
+                            const cb = document.createElement('input');
+                            cb.type = 'checkbox';
+                            cb.name = 'selected_device_serial_ids';
+                            cb.value = String(s.id);
+                            cb.className = 'form-check-input me-1';
+                            cb.dataset.serialLabel = s.serial_number;
+                            const txt = document.createElement('span');
+                            txt.className = 'small font-monospace';
+                            txt.textContent = `#${s.unit_index}: ${s.serial_number}` + (s.device_serial_number ? ` (${s.device_serial_number})` : '');
+                            lbl.appendChild(cb);
+                            lbl.appendChild(txt);
+                            retList.appendChild(lbl);
+                            cb.addEventListener('change', () => {
+                                const checked = Array.from(retList.querySelectorAll('input[type="checkbox"]:checked'));
+                                if (retBadge) retBadge.textContent = `${checked.length} selected`;
+                                if (checked.length > 0) {
+                                    if (retQtyEl) retQtyEl.value = checked.length;
+                                    if (retSnEl) retSnEl.value = checked.map(c => c.dataset.serialLabel).join(', ');
+                                }
+                            });
+                        });
+                        if (retBadge) retBadge.textContent = '0 selected';
+                    } else {
+                        retPanel.classList.add('d-none');
+                    }
+                }
+
+                // Fetch division dependencies and select department/line cleanly
+                const depResp = await fetch(`/divisions/api/dependencies/?division_id=${encodeURIComponent(d.division_id)}`);
+                if (depResp.ok) {
+                    const depData = await depResp.json();
+                    const fillSel = (selId, items, targetVal) => {
+                        const sel = document.getElementById(selId);
+                        if (!sel) return;
+                        sel.innerHTML = '<option value="">---------</option>';
+                        items.forEach(x => {
+                            const o = document.createElement('option');
+                            o.value = x.id;
+                            o.textContent = x.label;
+                            if (String(x.id) === String(targetVal)) o.selected = true;
+                            sel.appendChild(o);
+                        });
+                    };
+                    fillSel('id_department', depData.departments || [], d.department_id);
+                    fillSel('id_railway_line', depData.lines || [], d.railway_line_id);
+                }
+            } catch (err) {
+                console.debug('Outgoing issue lookup skipped:', err);
+            }
+        });
+    }
+
+    const retItemSel = document.getElementById('id_inventory_item');
+    const retSrcSel = document.getElementById('id_return_source');
+    const syncStoreReturnSerials = async () => {
+        const retPanel = document.getElementById('returnSerialPanel');
+        const retList = document.getElementById('returnSerialList');
+        const retBadge = document.getElementById('returnSerialBadge');
+        const titleEl = document.getElementById('returnSerialTitle');
+        const retQtyEl = document.getElementById('id_returned_quantity');
+        const retSnEl = document.getElementById('id_serial_number');
+        if (!retPanel || !retList || !retItemSel) return;
+        const srcVal = retSrcSel ? retSrcSel.value : '';
+        const hasIssue = issueSelect && issueSelect.value;
+        if (!retItemSel.value || (hasIssue && srcVal !== 'FROM_STORE')) return;
+        if (srcVal !== 'FROM_STORE' && hasIssue) return;
+        if (srcVal !== 'FROM_STORE') {
+            retPanel.classList.add('d-none');
+            retList.innerHTML = '';
+            return;
+        }
+        try {
+            const resp = await fetch(`/inventory/api/item-info/?item_id=${encodeURIComponent(retItemSel.value)}`);
+            if (!resp.ok) return;
+            const d = await resp.json();
+            const avail = d.available_device_serials || [];
+            retList.innerHTML = '';
+            if (d.has_device_serials && avail.length > 0) {
+                if (titleEl) titleEl.textContent = 'Select Store Serial Number(s) to Return';
+                retPanel.classList.remove('d-none');
+                avail.forEach(s => {
+                    const lbl = document.createElement('label');
+                    lbl.className = 'serial-picker-chip';
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.name = 'selected_device_serial_ids';
+                    cb.value = String(s.id);
+                    cb.className = 'form-check-input me-1';
+                    cb.dataset.serialLabel = s.serial_number;
+                    const txt = document.createElement('span');
+                    txt.className = 'small font-monospace';
+                    txt.textContent = `#${s.unit_index}: ${s.serial_number}` + (s.device_serial_number ? ` (${s.device_serial_number})` : '');
+                    lbl.appendChild(cb);
+                    lbl.appendChild(txt);
+                    retList.appendChild(lbl);
+                    cb.addEventListener('change', () => {
+                        const checked = Array.from(retList.querySelectorAll('input[type="checkbox"]:checked'));
+                        if (retBadge) retBadge.textContent = `${checked.length} selected`;
+                        if (checked.length > 0) {
+                            if (retQtyEl) retQtyEl.value = checked.length;
+                            if (retSnEl) retSnEl.value = checked.map(c => c.dataset.serialLabel).join(', ');
+                        }
+                    });
+                });
+                if (retBadge) retBadge.textContent = '0 selected';
+            } else {
+                retPanel.classList.add('d-none');
+            }
+        } catch (err) {
+            console.debug('Store serial lookup skipped:', err);
+        }
+    };
+    if (retSrcSel) retSrcSel.addEventListener('change', syncStoreReturnSerials);
+    if (retItemSel) retItemSel.addEventListener('change', syncStoreReturnSerials);
+});
+</script>
+{% endblock %}

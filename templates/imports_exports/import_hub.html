@@ -1,0 +1,270 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}Excel Import & Export{% endblock %}
+{% block page_title %}Excel Import &amp; Data Feeding Center{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Smart Excel &amp; CSV data feeder with schema guidance, Territory/Section &amp; multi-serial validation, duplicate control, and filtered exports</p>{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+    <!-- Excel Import -->
+    <div class="col-lg-6">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3"><i class="bi bi-cloud-upload-fill text-primary me-2"></i>Import Spreadsheet Data (.xlsx / .xls / .csv)</h2>
+            <div class="mb-3">
+                <div class="small fw-semibold text-muted mb-2">1. Download Official Excel Templates:</div>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for val, label in import_types %}
+                    <a href="{% url 'imports_exports:download_template' val %}" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-download me-1"></i> {{ label }}
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+            <hr>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="importTypeSelect">2. Select Import Dataset</label>
+                    <select name="import_type" id="importTypeSelect" class="form-select form-select-sm" required>
+                        {% for val, label in import_types %}
+                        <option value="{{ val }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3 p-2 rounded border bg-light-subtle small" id="importSchemaGuideBox">
+                    <div class="fw-semibold text-primary mb-1"><i class="bi bi-info-circle me-1"></i> Expected Columns (<span id="schemaGuideTitle">Inventory Master Template</span>)</div>
+                    <div class="mb-1"><span class="fw-semibold text-danger">Required:</span> <span id="schemaRequiredList" class="text-wrap"></span></div>
+                    <div class="text-muted"><span class="fw-semibold">Supported columns:</span> <span id="schemaAllList"></span></div>
+                    <div class="form-text mt-1 mb-0">Legacy headers like <code>division_code</code>, <code>division_name</code>, and <code>railway_zone</code> are also accepted automatically. For multi-unit items (qty &gt; 1), separate serials in <code>device_serial_numbers</code> with <code>;</code>, <code>,</code>, or newlines.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="duplicateModeSelect">3. Duplicate Record Handling</label>
+                    <select name="duplicate_mode" id="duplicateModeSelect" class="form-select form-select-sm">
+                        {% for val, label in duplicate_modes %}
+                        <option value="{{ val }}" {% if val == 'SKIP' %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">Choose whether existing records should be skipped, updated (adds consumable qty/metadata), or rejected as errors.</div>
+                </div>
+                <div class="mb-3 form-check form-switch">
+                    <input class="form-check-input" type="checkbox" name="auto_create_missing" value="1" id="autoCreateSwitch" checked>
+                    <label class="form-check-label small fw-semibold" for="autoCreateSwitch">
+                        Automatically create missing Cities, Territories, Departments, Categories, Lines, Storage Locations &amp; Inward Items
+                    </label>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="excelFileInput">4. Upload Spreadsheet File (.xlsx, .xls, or .csv)</label>
+                    <div class="rail-upload-box">
+                        <input type="file" name="excel_file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="form-control form-control-sm" required>
+                        <div class="small text-muted mt-1" id="selectedFileMeta">No file chosen yet. Maximum validated size per staging guidelines.</div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-rail-primary btn-sm">
+                    <i class="bi bi-search me-1"></i> Validate &amp; Preview Upload
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Excel Export -->
+    <div class="col-lg-6">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3"><i class="bi bi-file-earmark-excel-fill text-success me-2"></i>Filtered Excel Export</h2>
+            <form id="excelExportForm" method="get" class="row g-2 mb-3">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="expDivision">Territory</label>
+                    <select id="expDivision" class="form-select form-select-sm">
+                        <option value="">All Territories</option>
+                        {% for d in divisions %}<option value="{{ d.pk }}">{{ d.division_name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="expDepartment">Department</label>
+                    <select id="expDepartment" class="form-select form-select-sm">
+                        <option value="">All Departments</option>
+                        {% for dept in departments %}<option value="{{ dept.pk }}" data-division-id="{{ dept.division_id }}">{{ dept.department_name }} ({{ dept.division.division_code }})</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1">Category</label>
+                    <select id="expCategory" class="form-select form-select-sm">
+                        <option value="">All Categories</option>
+                        {% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1">Start Date</label>
+                    <input type="date" id="expStart" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1">End Date</label>
+                    <input type="date" id="expEnd" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1">Inventory Status</label>
+                    <select id="expStatus" class="form-select form-select-sm">
+                        <option value="">All Statuses</option>
+                        {% for val, label in status_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+            </form>
+
+            <div class="small fw-semibold text-muted mb-2">Click any register below to download formatted Excel (.xlsx):</div>
+            <div class="row g-2">
+                {% for slug, title in export_datasets %}
+                <div class="col-sm-6">
+                    <a href="{% url 'imports_exports:export_excel' slug %}" data-base-href="{% url 'imports_exports:export_excel' slug %}" class="btn btn-outline-success btn-sm w-100 text-start export-link">
+                        <i class="bi bi-file-earmark-spreadsheet me-1"></i> {{ title }}
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Import Activity Log -->
+<div class="rail-card overflow-hidden">
+    <div class="rail-card-header fw-bold">Excel Import Activity Log</div>
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Batch ID</th>
+                    <th>Import Type</th>
+                    <th>File Name</th>
+                    <th>Uploaded By</th>
+                    <th class="text-end">Processed</th>
+                    <th class="text-end">Created</th>
+                    <th class="text-end">Updated</th>
+                    <th class="text-end">Skipped</th>
+                    <th class="text-end">Failed</th>
+                    <th>Status</th>
+                    <th>Created / Completed</th>
+                    <th class="text-end">Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr>
+                    <td class="fw-bold">{{ log.batch_id }}</td>
+                    <td>{{ log.get_import_type_display }}</td>
+                    <td class="small">{{ log.file_name }}</td>
+                    <td class="small">{{ log.uploaded_by.username|default:"System" }}</td>
+                    <td class="text-end fw-semibold">{{ log.total_rows }}</td>
+                    <td class="text-end text-success fw-bold">{{ log.created_rows }}</td>
+                    <td class="text-end text-primary fw-bold">{{ log.updated_rows }}</td>
+                    <td class="text-end text-warning-emphasis">{{ log.skipped_rows }}</td>
+                    <td class="text-end text-danger fw-bold">{{ log.failed_rows }}</td>
+                    <td><span class="badge bg-light text-dark border">{{ log.get_status_display }}</span></td>
+                    <td class="small">
+                        <div>{{ log.created_at|date:"Y-m-d H:i" }}</div>
+                        {% if log.completed_at %}<div class="text-muted">Done: {{ log.completed_at|date:"Y-m-d H:i" }}</div>{% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'imports_exports:import_preview' log.batch_id %}" class="btn btn-outline-primary btn-sm">Report</a>
+                        {% url 'imports_exports:import_delete' log.batch_id as del_url %}
+                        {% include 'includes/delete_button.html' with action_url=del_url entity_name='import log' item_label=log.batch_id next_url=request.get_full_path %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="12" class="text-center py-4 text-muted">No Excel imports executed yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.paginator.count > 0 %}
+    <div class="p-3 border-top">
+        {% include 'includes/pagination.html' %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ schema_guide|json_script:"importSchemaGuide" }}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const schemaScript = document.getElementById('importSchemaGuide');
+    const schemaMap = schemaScript ? JSON.parse(schemaScript.textContent) : {};
+    const typeSelect = document.getElementById('importTypeSelect');
+    const schemaTitle = document.getElementById('schemaGuideTitle');
+    const schemaReq = document.getElementById('schemaRequiredList');
+    const schemaAll = document.getElementById('schemaAllList');
+
+    function renderSchemaGuide() {
+        if (!typeSelect || !schemaMap[typeSelect.value]) return;
+        const info = schemaMap[typeSelect.value];
+        if (schemaTitle) schemaTitle.textContent = info.label || typeSelect.value;
+        if (schemaReq) schemaReq.textContent = (info.required || []).join(', ');
+        if (schemaAll) schemaAll.textContent = (info.columns || []).join(', ');
+    }
+    if (typeSelect) {
+        typeSelect.addEventListener('change', renderSchemaGuide);
+        renderSchemaGuide();
+    }
+
+    const fileInput = document.getElementById('excelFileInput');
+    const fileMeta = document.getElementById('selectedFileMeta');
+    if (fileInput && fileMeta) {
+        fileInput.addEventListener('change', function () {
+            const f = this.files && this.files[0];
+            if (!f) {
+                fileMeta.textContent = 'No file chosen yet.';
+                return;
+            }
+            const kb = (f.size / 1024).toFixed(1);
+            fileMeta.textContent = '';
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-file-earmark-check text-success me-1';
+            const strong = document.createElement('strong');
+            strong.textContent = f.name;
+            fileMeta.appendChild(icon);
+            fileMeta.appendChild(strong);
+            fileMeta.appendChild(document.createTextNode(` (${kb} KB) ready for validation`));
+        });
+    }
+
+    const expDivision = document.getElementById('expDivision');
+    const expDepartment = document.getElementById('expDepartment');
+    if (expDivision && expDepartment) {
+        function filterDepartmentsByTerritory() {
+            const divId = expDivision.value;
+            let selectedStillVisible = false;
+            Array.from(expDepartment.options).forEach(opt => {
+                if (!opt.value) {
+                    opt.hidden = false;
+                    return;
+                }
+                const matches = !divId || opt.dataset.divisionId === divId;
+                opt.hidden = !matches;
+                if (matches && opt.selected) selectedStillVisible = true;
+            });
+            if (!selectedStillVisible) expDepartment.value = '';
+        }
+        expDivision.addEventListener('change', filterDepartmentsByTerritory);
+        filterDepartmentsByTerritory();
+    }
+
+    document.querySelectorAll('.export-link').forEach(link => {
+        link.addEventListener('click', function () {
+            const params = new URLSearchParams();
+            const div = expDivision ? expDivision.value : '';
+            const dept = expDepartment ? expDepartment.value : '';
+            const cat = document.getElementById('expCategory').value;
+            const start = document.getElementById('expStart').value;
+            const end = document.getElementById('expEnd').value;
+            const status = document.getElementById('expStatus').value;
+            if (div) params.set('division', div);
+            if (dept) params.set('department', dept);
+            if (cat) params.set('category', cat);
+            if (start) params.set('start_date', start);
+            if (end) params.set('end_date', end);
+            if (status) params.set('status', status);
+            const qs = params.toString();
+            this.href = qs ? `${this.dataset.baseHref}?${qs}` : this.dataset.baseHref;
+        });
+    });
+});
+</script>
+{% endblock %}

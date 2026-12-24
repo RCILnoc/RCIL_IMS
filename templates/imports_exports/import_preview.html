@@ -1,0 +1,164 @@
+{% extends 'base.html' %}
+{% block title %}Import Report {{ batch.batch_id }}{% endblock %}
+{% block page_title %}Excel Import Preview &amp; Report: {{ batch.batch_id }}{% endblock %}
+{% block page_subtitle %}
+<p class="text-muted small mb-0">
+    {{ batch.get_import_type_display }} &middot; File: <strong>{{ batch.file_name }}</strong> &middot;
+    Mode: <strong>{{ batch.get_duplicate_mode_display }}</strong> &middot;
+    Auto-Create Missing: <strong>{% if batch.auto_create_missing %}Enabled{% else %}Disabled{% endif %}</strong> &middot;
+    Uploaded by <strong>{{ batch.uploaded_by.username|default:"System" }}</strong> on {{ batch.created_at|date:"Y-m-d H:i" }}
+    {% if batch.completed_at %} &middot; Completed {{ batch.completed_at|date:"Y-m-d H:i" }}{% endif %}
+</p>
+{% endblock %}
+{% block page_actions %}
+<a href="{% url 'imports_exports:import_report' batch.batch_id %}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> Download Result Report</a>
+{% url 'imports_exports:import_delete' batch.batch_id as del_url %}
+{% include 'includes/delete_button.html' with action_url=del_url entity_name='import log' item_label=batch.batch_id btn_label='Delete Log' %}
+<a href="{% url 'imports_exports:import_hub' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Import Center</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4 tabular-nums">
+    <div class="col-6 col-md"><div class="kpi-card"><div class="kpi-label">Total Processed</div><div class="kpi-value">{{ batch.total_rows }}</div></div></div>
+    <div class="col-6 col-md"><div class="kpi-card" style="border-left-color:#15803d;"><div class="kpi-label">{% if batch.status == 'PREVIEW' %}To Create{% else %}Created{% endif %}</div><div class="kpi-value text-success">{% if batch.status == 'PREVIEW' %}{{ create_count }}{% else %}{{ batch.created_rows }}{% endif %}</div></div></div>
+    <div class="col-6 col-md"><div class="kpi-card" style="border-left-color:#1d4ed8;"><div class="kpi-label">{% if batch.status == 'PREVIEW' %}To Update{% else %}Updated{% endif %}</div><div class="kpi-value text-primary">{% if batch.status == 'PREVIEW' %}{{ update_count }}{% else %}{{ batch.updated_rows }}{% endif %}</div></div></div>
+    <div class="col-6 col-md"><div class="kpi-card" style="border-left-color:#d97706;"><div class="kpi-label">Skipped (Duplicates)</div><div class="kpi-value text-warning-emphasis">{{ batch.skipped_rows }}</div></div></div>
+    <div class="col-6 col-md"><div class="kpi-card" style="border-left-color:#dc2626;"><div class="kpi-label">Failed (Errors)</div><div class="kpi-value text-danger">{{ batch.failed_rows }}</div></div></div>
+</div>
+
+{% if auto_created_preview.cities or auto_created_preview.categories or auto_created_preview.divisions or auto_created_preview.departments or auto_created_preview.lines or auto_created_preview.storage_locations or auto_created_preview.inventory_items %}
+<div class="rail-card p-3 mb-4 border-info">
+    <div class="fw-bold text-info-emphasis mb-2">
+        <i class="bi bi-magic me-1"></i>
+        {% if batch.status == 'PREVIEW' %}Missing Master Records Detected (Will Auto-Create on Confirm):{% else %}Missing Master Records Automatically Created:{% endif %}
+    </div>
+    <div class="row g-2 small">
+        {% if auto_created_preview.cities %}<div class="col-md-4"><strong>Cities ({{ auto_created_preview.cities|length }}):</strong> {{ auto_created_preview.cities|join:", " }}</div>{% endif %}
+        {% if auto_created_preview.categories %}<div class="col-md-4"><strong>Categories ({{ auto_created_preview.categories|length }}):</strong> {{ auto_created_preview.categories|join:", " }}</div>{% endif %}
+        {% if auto_created_preview.divisions %}<div class="col-md-4"><strong>Territories ({{ auto_created_preview.divisions|length }}):</strong> {{ auto_created_preview.divisions|join:", " }}</div>{% endif %}
+        {% if auto_created_preview.departments %}<div class="col-md-4"><strong>Departments ({{ auto_created_preview.departments|length }}):</strong> {{ auto_created_preview.departments|join:", " }}</div>{% endif %}
+        {% if auto_created_preview.lines %}<div class="col-md-4"><strong>Lines ({{ auto_created_preview.lines|length }}):</strong> {{ auto_created_preview.lines|join:", " }}</div>{% endif %}
+        {% if auto_created_preview.storage_locations %}<div class="col-md-4"><strong>Storage ({{ auto_created_preview.storage_locations|length }}):</strong> {{ auto_created_preview.storage_locations|join:", " }}</div>{% endif %}
+        {% if auto_created_preview.inventory_items %}<div class="col-12"><strong>Inventory Items ({{ auto_created_preview.inventory_items|length }}):</strong> {{ auto_created_preview.inventory_items|join:", " }}</div>{% endif %}
+    </div>
+</div>
+{% endif %}
+
+{% if batch.status == 'PREVIEW' %}
+<div class="rail-card p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div class="small">
+        {% if batch.failed_rows > 0 %}
+        <span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> {{ batch.failed_rows }} invalid row(s) will NOT be imported.</span>
+        {% endif %}
+        {% if batch.skipped_rows > 0 %}
+        <span class="text-warning-emphasis fw-semibold ms-2">{{ batch.skipped_rows }} duplicate row(s) will be skipped.</span>
+        {% endif %}
+        Confirming will process <strong>{{ valid_rows_count }}</strong> valid row(s) ({{ create_count }} create, {{ update_count }} update).
+    </div>
+    <div class="d-flex gap-2">
+        <form method="post" action="{% url 'imports_exports:import_cancel' batch.batch_id %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger btn-sm">Cancel Import</button>
+        </form>
+        {% if valid_rows %}
+        <form method="post" action="{% url 'imports_exports:import_confirm' batch.batch_id %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-success btn-sm" data-confirm="Confirm importing {{ valid_rows_count }} validated record(s)?">
+                <i class="bi bi-check2-all me-1"></i> Confirm &amp; Process {{ valid_rows_count }} Row(s)
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% else %}
+<div class="alert alert-secondary small">
+    Batch Status: <strong>{{ batch.get_status_display }}</strong> &middot;
+    Processed: <strong>{{ batch.total_rows }}</strong> &middot;
+    Created: <strong class="text-success">{{ batch.created_rows }}</strong> &middot;
+    Updated: <strong class="text-primary">{{ batch.updated_rows }}</strong> &middot;
+    Skipped: <strong>{{ batch.skipped_rows }}</strong> &middot;
+    Failed: <strong class="text-danger">{{ batch.failed_rows }}</strong>
+</div>
+{% endif %}
+
+{% if error_rows %}
+<div class="rail-card mb-4 overflow-hidden border-danger">
+    <div class="rail-card-header bg-danger-subtle text-danger fw-bold">Row-Wise Errors / Failed Rows ({{ error_rows_count }}{% if error_rows_count > 200 %} &mdash; showing first 200{% endif %})</div>
+    <div class="table-responsive">
+        <table class="table table-sm rail-table mb-0">
+            <thead><tr><th>Excel Row #</th><th>Validation Errors</th><th>Row Snapshot</th></tr></thead>
+            <tbody>
+                {% for err in error_rows %}
+                <tr>
+                    <td class="fw-bold text-danger">Row {{ err.row_num }}</td>
+                    <td class="text-danger small">{{ err.errors|join:"; " }}</td>
+                    <td class="small text-muted">{{ err.raw }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% elif batch.error_summary %}
+<div class="rail-card p-3 mb-4 border-danger">
+    <div class="fw-bold text-danger mb-2">Recorded Error Summary</div>
+    <pre class="small mb-0 text-danger">{{ batch.error_summary }}</pre>
+</div>
+{% endif %}
+
+{% if skipped_rows %}
+<div class="rail-card mb-4 overflow-hidden border-warning">
+    <div class="rail-card-header bg-warning-subtle text-warning-emphasis fw-bold">Skipped Duplicate Rows ({{ skipped_rows_count }}{% if skipped_rows_count > 200 %} &mdash; showing first 200{% endif %})</div>
+    <div class="table-responsive">
+        <table class="table table-sm rail-table mb-0">
+            <thead><tr><th>Excel Row #</th><th>Skip Reason</th><th>Row Snapshot</th></tr></thead>
+            <tbody>
+                {% for sk in skipped_rows %}
+                <tr>
+                    <td class="fw-bold">Row {{ sk.row_num }}</td>
+                    <td class="small">{{ sk.reason }}</td>
+                    <td class="small text-muted">{{ sk.raw }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if valid_rows %}
+<div class="rail-card overflow-hidden">
+    <div class="rail-card-header fw-bold">Validated Rows Preview ({{ valid_rows_count }}{% if valid_rows_count > 100 %} &mdash; showing first 100{% endif %})</div>
+    <div class="table-responsive">
+        <table class="table table-sm rail-table mb-0">
+            <thead>
+                <tr>
+                    <th>Row #</th>
+                    <th>Action</th>
+                    {% for key, col_title in preview_headers %}
+                        <th>{{ col_title }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in preview_table_rows %}
+                <tr>
+                    <td class="fw-semibold">{{ row.row_num }}</td>
+                    <td>
+                        {% if row.action == 'UPDATE' %}
+                        <span class="badge bg-primary-subtle text-primary">UPDATE</span>
+                        {% else %}
+                        <span class="badge bg-success-subtle text-success">CREATE</span>
+                        {% endif %}
+                    </td>
+                    {% for cell in row.cells %}
+                        <td class="small">{% if cell != "" and cell is not None %}{{ cell }}{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

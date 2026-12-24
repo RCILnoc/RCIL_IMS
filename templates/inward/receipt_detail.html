@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{{ receipt.transaction_id }}{% endblock %}
+{% block page_title %}Inward Receipt: {{ receipt.transaction_id }}{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'inward:receipt_edit' receipt.pk %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>
+{% url 'inward:receipt_delete' receipt.pk as del_url %}
+{% include 'includes/delete_button.html' with action_url=del_url entity_name='inward receipt' item_label=receipt.transaction_id extra_note='Accepted stock will be reversed if still available.' btn_label='Delete' %}
+{% endif %}
+<a href="{% url 'inward:receipt_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Inward Register</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="rail-card p-4">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                <h2 class="h6 fw-bold mb-0">{{ receipt.get_inward_type_display }}</h2>
+                {% status_badge receipt.inspection_status %}
+            </div>
+            <div class="row g-3 small">
+                <div class="col-md-4"><span class="text-muted d-block">Inventory ID</span><a href="{% url 'inventory:item_detail' receipt.inventory_item.pk %}" class="fw-bold">{{ receipt.inventory_item.inventory_id }}</a></div>
+                <div class="col-md-4"><span class="text-muted d-block">Item Name</span><strong>{{ receipt.inventory_item.item_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Category</span><strong>{{ receipt.item_category.name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Quantity Received</span><strong class="fs-6">{{ receipt.quantity_received }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Accepted Quantity</span><strong class="fs-6 text-success">{{ receipt.accepted_quantity }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Rejected Quantity</span><strong class="fs-6 text-danger">{{ receipt.rejected_quantity }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Received From</span><strong>{{ receipt.received_from }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Source Territory / Dept</span><strong>{{ receipt.source_division.division_name|default:"—" }} / {{ receipt.source_department.department_name|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Source Location</span><strong>{{ receipt.source_location|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Supplier / Vendor</span><strong>{{ receipt.supplier_vendor|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">PO Number</span><strong>{{ receipt.purchase_order_number|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Invoice Number</span><strong>{{ receipt.invoice_number|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Receiving Territory / Dept</span><strong>{{ receipt.receiving_division.division_name }} / {{ receipt.department.department_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Railway Line / Location</span><strong>{{ receipt.railway_line.line_name|default:"—" }} / {{ receipt.receiving_location }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Received Date / By</span><strong>{{ receipt.received_date }} ({{ receipt.received_by.username|default:"System" }})</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Inspected By / At</span><strong>{{ receipt.inspected_by.username|default:"Pending" }}{% if receipt.inspected_at %} &middot; {{ receipt.inspected_at|date:"Y-m-d H:i" }}{% endif %}</strong></div>
+                <div class="col-md-6"><span class="text-muted d-block">Reason for Receiving</span><strong>{{ receipt.reason_for_receiving }}</strong></div>
+                <div class="col-md-6"><span class="text-muted d-block">Item Condition / Stock Posted</span><strong>{{ receipt.get_item_condition_display }} &middot; {% if receipt.stock_posted %}Posted to Available{% else %}Not Posted{% endif %}</strong></div>
+                <div class="col-12"><span class="text-muted d-block">Remarks</span>{{ receipt.remarks|default:"—" }}</div>
+                <div class="col-12 text-muted border-top pt-2">Created {{ receipt.created_at|date:"Y-m-d H:i" }} &middot; Last Updated {{ receipt.updated_at|date:"Y-m-d H:i" }}</div>
+                <div class="col-12 mt-2">
+                    {% render_document_card receipt.supporting_document title="Purchase Order (PO) Document" empty_message="No Purchase Order (PO) document uploaded for this received transaction." viewer_id="inwardPoDocViewer" %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="rail-card p-4">
+            {% if missing_serials > 0 and user.is_admin_role %}
+            <div class="alert alert-warning small d-flex flex-column gap-2 mb-3">
+                <div><i class="bi bi-upc-scan me-1"></i> <strong>{{ missing_serials }}</strong> unit(s) on <strong>{{ receipt.inventory_item.inventory_id }}</strong> do not have device serial numbers registered yet.</div>
+                <a href="{% url 'inventory:item_serial_entry' receipt.inventory_item.pk %}" class="btn btn-sm btn-outline-dark align-self-start">
+                    <i class="bi bi-plus-circle me-1"></i> Enter Missing Serial Numbers
+                </a>
+            </div>
+            {% endif %}
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3">Inspection Gate</h2>
+            {% if can_inspect and user.is_admin_role %}
+            <form method="post" action="{% url 'inward:receipt_inspect' receipt.pk %}">
+                {% csrf_token %}
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold" for="{{ inspection_form.inspection_status.id_for_label }}">Decision</label>
+                    {{ inspection_form.inspection_status }}
+                </div>
+                <div class="mb-2 d-none" id="inspectAcceptedQtyGroup">
+                    <label class="form-label small fw-semibold" for="{{ inspection_form.accepted_quantity.id_for_label }}">Accepted Qty (for Partial)</label>
+                    {{ inspection_form.accepted_quantity }}
+                </div>
+                {% if receipt.inventory_item.item_type == 'SERIALIZED' and receipt.inventory_item.has_device_serials %}
+                <div class="mb-2" id="inspectNewSerialsGroup">
+                    <label class="form-label small fw-semibold" for="inspectNewSerialsInput">
+                        <i class="bi bi-upc-scan text-primary me-1"></i> New Device Serial Number(s) <span class="text-danger">*</span>
+                    </label>
+                    <textarea name="new_serial_numbers" id="inspectNewSerialsInput" rows="2" class="form-control form-control-sm font-monospace" placeholder="Enter comma/newline-separated serials matching accepted qty..."></textarea>
+                    <div class="form-text">Mandatory for multi-unit serialized assets when approving or partially accepting stock.</div>
+                </div>
+                {% endif %}
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="{{ inspection_form.remarks.id_for_label }}">Inspection Remarks</label>
+                    {{ inspection_form.remarks }}
+                </div>
+                <button type="submit" class="btn btn-rail-primary btn-sm w-100" data-confirm="Finalize inspection for this inward receipt?">
+                    <i class="bi bi-clipboard-check me-1"></i> Submit Inspection Decision
+                </button>
+            </form>
+            <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const statusEl = document.getElementById('id_inspection_status');
+                const accGroup = document.getElementById('inspectAcceptedQtyGroup');
+                const accInput = document.getElementById('id_accepted_quantity');
+                const serGroup = document.getElementById('inspectNewSerialsGroup');
+                const serInput = document.getElementById('inspectNewSerialsInput');
+                if (!statusEl) return;
+                const syncGate = () => {
+                    const val = statusEl.value;
+                    const isPartial = val === 'PARTIALLY_ACCEPTED';
+                    const isRejected = val === 'REJECTED';
+                    if (accGroup) accGroup.classList.toggle('d-none', !isPartial);
+                    if (accInput) {
+                        accInput.required = isPartial;
+                        if (!isPartial && val === 'APPROVED') {
+                            accInput.value = {{ receipt.quantity_received }};
+                        } else if (isRejected) {
+                            accInput.value = 0;
+                        }
+                    }
+                    if (serGroup) serGroup.classList.toggle('d-none', isRejected);
+                    if (serInput) serInput.required = !isRejected;
+                };
+                syncGate();
+                statusEl.addEventListener('change', syncGate);
+            });
+            </script>
+            {% elif receipt.stock_posted %}
+            <div class="alert alert-success small mb-0">
+                <i class="bi bi-check-circle-fill me-1"></i> Inspected by <strong>{{ receipt.inspected_by.username|default:"Admin" }}</strong>{% if receipt.inspected_at %} on {{ receipt.inspected_at|date:"Y-m-d H:i" }}{% endif %}. Accepted stock ({{ receipt.accepted_quantity }}) has been added to available inventory.
+            </div>
+            {% elif receipt.inspection_status == 'REJECTED' %}
+            <div class="alert alert-danger small mb-0">
+                <i class="bi bi-x-circle-fill me-1"></i> Receipt was rejected{% if receipt.inspected_by %} by <strong>{{ receipt.inspected_by.username }}</strong>{% endif %}{% if receipt.inspected_at %} on {{ receipt.inspected_at|date:"Y-m-d H:i" }}{% endif %}. Zero stock was added to usable inventory.
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0">Pending Administrator inspection before stock becomes available.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

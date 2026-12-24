@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{{ department.department_name }}{% endblock %}
+{% block page_title %}{{ department.department_name }} ({{ department.department_code }}) {% if department.is_active %}<span class="badge bg-success-subtle text-success fs-6 align-middle">Active</span>{% else %}<span class="badge bg-danger-subtle text-danger fs-6 align-middle">Inactive</span>{% endif %}{% endblock %}
+{% block page_subtitle %}
+<p class="text-muted small mb-0">
+    Territory: <a href="{% url 'divisions:division_detail' department.division.pk %}" class="text-decoration-none fw-semibold">{{ department.division.division_name }}</a> &middot;
+    In-Charge: <strong>{{ department.in_charge }}</strong>
+    {% if department.contact_number %} &middot; Phone: <strong>{{ department.contact_number }}</strong>{% endif %}
+    {% if department.contact_email %} &middot; Email: <strong>{{ department.contact_email }}</strong>{% endif %}
+    {% if department.contact_details %} &middot; Info: {{ department.contact_details }}{% endif %}
+</p>
+{% if department.remarks %}
+<p class="text-muted small mb-0 mt-1">Remarks: {{ department.remarks }}</p>
+{% endif %}
+<p class="text-muted small mb-0 mt-1">Created {{ department.created_at|date:"Y-m-d H:i" }} &middot; Last Updated {{ department.updated_at|date:"Y-m-d H:i" }}</p>
+{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'departments:department_edit' department.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>
+{% url 'departments:department_delete' department.pk as del_url %}
+{% include 'includes/delete_button.html' with action_url=del_url entity_name='department' item_label=department.department_name extra_note='Only unused departments can be deleted.' btn_label='Delete' %}
+{% endif %}
+<a href="{% url 'departments:department_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> All Departments</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4 tabular-nums">
+    <div class="col-6 col-md-2"><div class="kpi-card"><div class="kpi-label">Total</div><div class="kpi-value">{{ department.total_qty }}</div></div></div>
+    <div class="col-6 col-md-2"><div class="kpi-card" style="border-left-color:#15803d;"><div class="kpi-label">Available</div><div class="kpi-value text-success">{{ department.available_qty }}</div></div></div>
+    <div class="col-6 col-md-2"><div class="kpi-card" style="border-left-color:#1d4ed8;"><div class="kpi-label">Issued</div><div class="kpi-value text-primary">{{ department.issued_qty }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="kpi-card" style="border-left-color:#dc2626;"><div class="kpi-label">Faulty</div><div class="kpi-value text-danger">{{ department.faulty_qty }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="kpi-card" style="border-left-color:#0284c7;"><div class="kpi-label">Returned / Repair</div><div class="kpi-value">{{ department.returned_qty }} / {{ department.under_repair_qty }}</div></div></div>
+</div>
+
+<div class="rail-card p-3 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search Inventory ID, Item Name, Serial Number...">
+        </div>
+        <div class="col-md-3">
+            <select name="category" class="form-select form-select-sm">
+                <option value="">All Categories</option>
+                {% for c in categories %}<option value="{{ c.pk }}" {% if category_id == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}
+                <option value="{{ val }}" {% if status == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm">Filter</button>
+            <a href="{% url 'departments:department_detail' department.pk %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Inventory ID</th>
+                    <th>Item Name</th>
+                    <th>Category</th>
+                    <th>Line / Storage</th>
+                    <th class="text-end">Total</th>
+                    <th class="text-end">Available</th>
+                    <th class="text-end">Issued</th>
+                    <th class="text-end">Faulty</th>
+                    <th class="text-end">Returned</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in page_obj %}
+                <tr>
+                    <td><a href="{% url 'inventory:item_detail' item.pk %}" class="fw-semibold text-decoration-none">{{ item.inventory_id }}</a></td>
+                    <td>{{ item.item_name }}</td>
+                    <td>{{ item.category.name }}</td>
+                    <td class="small">{{ item.railway_line.line_name|default:"—" }} / {{ item.storage_location.name|default:"Store" }}</td>
+                    <td class="text-end fw-bold">{{ item.total_quantity }}</td>
+                    <td class="text-end text-success fw-semibold">{{ item.available_quantity }}</td>
+                    <td class="text-end text-primary">{{ item.issued_quantity }}</td>
+                    <td class="text-end text-danger">{{ item.faulty_quantity }}</td>
+                    <td class="text-end">{{ item.returned_inspection_quantity }}</td>
+                    <td>{% status_badge item.inventory_status %}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="10" class="text-center py-4 text-muted">No inventory assigned to this department.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="p-3 border-top">
+        {% include 'includes/pagination.html' %}
+    </div>
+</div>
+{% endblock %}

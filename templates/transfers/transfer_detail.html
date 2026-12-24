@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{{ transfer.transfer_id }}{% endblock %}
+{% block page_title %}Inter-Territory Transfer: {{ transfer.transfer_id }}{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'transfers:transfer_edit' transfer.pk %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>
+{% url 'transfers:transfer_delete' transfer.pk as del_url %}
+{% include 'includes/delete_button.html' with action_url=del_url entity_name='transfer' item_label=transfer.transfer_id extra_note='Any in-transit or unconsumed received stock movement will be reversed.' btn_label='Delete' %}
+{% endif %}
+<a href="{% url 'transfers:transfer_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Transfers</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="rail-card p-4">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                <h2 class="h6 fw-bold mb-0">Transfer Movement Details</h2>
+                {% status_badge transfer.status %}
+            </div>
+            <div class="row g-3 small">
+                <div class="col-md-4"><span class="text-muted d-block">Source Inventory ID</span><a href="{% url 'inventory:item_detail' transfer.inventory_item.pk %}" class="fw-bold">{{ transfer.inventory_item.inventory_id }}</a></div>
+                <div class="col-md-4"><span class="text-muted d-block">Item Name</span><strong>{{ transfer.inventory_item.item_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Quantity Transferred</span><strong class="fs-6">{{ transfer.quantity_transferred }}</strong></div>
+                {% if transfer.serial_number %}
+                <div class="col-12"><span class="text-muted d-block">Transferred Serial Number(s)</span><span class="font-monospace fw-semibold">{{ transfer.serial_number }}</span></div>
+                {% endif %}
+                <div class="col-md-6"><span class="text-muted d-block">Sending Territory &amp; Dept</span><strong>{{ transfer.sending_division.division_name }} &middot; {{ transfer.sending_department.department_name }}</strong><div class="text-muted">{{ transfer.sending_location }}</div></div>
+                <div class="col-md-6"><span class="text-muted d-block">Receiving Territory &amp; Dept</span><strong>{{ transfer.receiving_division.division_name }} &middot; {{ transfer.receiving_department.department_name }}</strong><div class="text-muted">{{ transfer.receiving_location }}{% if transfer.receiving_storage_location %} &middot; Store: {{ transfer.receiving_storage_location.name }} ({{ transfer.receiving_storage_location.code }}){% endif %}</div></div>
+                <div class="col-md-4"><span class="text-muted d-block">Transfer Date</span><strong>{{ transfer.transfer_date }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Created By</span><strong>{{ transfer.created_by.username|default:"System" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Authorized By</span><strong>{{ transfer.authorized_by.username|default:"Pending" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Dispatched By</span><strong>{{ transfer.dispatched_by.username|default:"Pending" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Received By</span><strong>{{ transfer.received_by.username|default:"Pending" }}</strong></div>
+                {% if transfer.destination_inventory_item %}
+                <div class="col-md-12"><span class="text-muted d-block">Destination Inventory Record</span><a href="{% url 'inventory:item_detail' transfer.destination_inventory_item.pk %}" class="fw-bold">{{ transfer.destination_inventory_item.inventory_id }} ({{ transfer.destination_inventory_item.division.division_name }})</a></div>
+                {% endif %}
+                <div class="col-12"><span class="text-muted d-block">Transfer Reason</span>{{ transfer.transfer_reason }}</div>
+                <div class="col-md-6"><span class="text-muted d-block">Dispatch Remarks</span>{{ transfer.dispatch_remarks|default:"—" }} {% if transfer.dispatched_at %}<div class="text-muted mt-1">Dispatched: {{ transfer.dispatched_at|date:"Y-m-d H:i" }}</div>{% endif %}</div>
+                <div class="col-md-6"><span class="text-muted d-block">Receiving Remarks</span>{{ transfer.receiving_remarks|default:"—" }} {% if transfer.received_at %}<div class="text-muted mt-1">Received: {{ transfer.received_at|date:"Y-m-d H:i" }}</div>{% endif %}</div>
+                <div class="col-12 text-muted border-top pt-2">Created {{ transfer.created_at|date:"Y-m-d H:i" }} &middot; Last Updated {{ transfer.updated_at|date:"Y-m-d H:i" }}</div>
+                <div class="col-12 mt-2">
+                    {% render_document_card transfer.str_document title="Stock Transfer Request (STR) Document" empty_message="No STR document uploaded for this transfer transaction." viewer_id="strDocViewer" %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="rail-card p-4">
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3">Transfer Lifecycle Actions</h2>
+            {% if user.is_admin_role %}
+                {% if transfer.status == 'PENDING_APPROVAL' %}
+                <form method="post" action="{% url 'transfers:transfer_approve' transfer.pk %}" class="mb-2">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-check2-circle me-1"></i> Approve Transfer</button>
+                </form>
+                {% endif %}
+
+                {% if transfer.status == 'APPROVED' %}
+                <form method="post" action="{% url 'transfers:transfer_dispatch' transfer.pk %}" class="mb-3">
+                    {% csrf_token %}
+                    <input type="text" name="dispatch_remarks" class="form-control form-control-sm mb-2" placeholder="Dispatch remarks / waybill ref...">
+                    <button type="submit" class="btn btn-rail-amber btn-sm w-100" data-confirm="Dispatch this transfer? Stock will be deducted from sending territory and placed In Transit.">
+                        <i class="bi bi-truck me-1"></i> Dispatch &amp; Move to In Transit
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if transfer.status == 'DISPATCHED' or transfer.status == 'IN_TRANSIT' %}
+                <form method="post" action="{% url 'transfers:transfer_receive' transfer.pk %}" class="mb-3">
+                    {% csrf_token %}
+                    <input type="text" name="receiving_remarks" class="form-control form-control-sm mb-2" placeholder="Receipt confirmation remarks...">
+                    <button type="submit" class="btn btn-success btn-sm w-100" data-confirm="Confirm receipt at {{ transfer.receiving_division.division_name }}? Stock will be added to receiving territory.">
+                        <i class="bi bi-box-seam me-1"></i> Confirm Receipt at Destination
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if transfer.status in 'PENDING_APPROVAL,APPROVED,DISPATCHED,IN_TRANSIT' %}
+                <hr>
+                <form method="post" action="{% url 'transfers:transfer_cancel_reject' transfer.pk %}">
+                    {% csrf_token %}
+                    <select name="new_status" class="form-select form-select-sm mb-2">
+                        <option value="CANCELLED">Cancel Transfer</option>
+                        <option value="REJECTED">Reject Transfer</option>
+                    </select>
+                    <input type="text" name="remarks" class="form-control form-control-sm mb-2" placeholder="Reason for cancellation/rejection..." required>
+                    <button type="submit" class="btn btn-outline-danger btn-sm w-100" data-confirm="Cancel/Reject this transfer? Any in-transit stock will return to the sending territory.">
+                        <i class="bi bi-x-circle me-1"></i> Cancel / Reject Transfer
+                    </button>
+                </form>
+                {% else %}
+                <div class="alert alert-secondary small mb-0">
+                    Transfer finalized with status: <strong>{{ transfer.get_status_display }}</strong>.
+                </div>
+                {% endif %}
+            {% else %}
+                <p class="small text-muted mb-0">Only Administrators can approve, dispatch, receive, or cancel transfers.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

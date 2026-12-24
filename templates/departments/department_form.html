@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}{{ mode }} Department{% endblock %}
+{% block page_title %}{{ mode }} Department{% endblock %}
+{% block page_actions %}
+<a href="{% url 'departments:department_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Departments</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-4" style="max-width: 820px;">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="row g-3">
+            {% for field in form %}
+            <div class="{% if field.name == 'remarks' or field.name == 'is_active' or field.name == 'contact_details' %}col-12{% else %}col-md-6{% endif %}">
+                {% if field.name == 'is_active' %}
+                <div class="form-check form-switch">
+                    {{ field }}
+                    <label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                </div>
+                {% else %}
+                <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+                {{ field }}
+                {% endif %}
+                {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary"><i class="bi bi-check-lg me-1"></i> Save Department</button>
+            <a href="{% url 'departments:department_list' %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

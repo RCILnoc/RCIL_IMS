@@ -1,0 +1,243 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}Enter Device Serial Numbers - {{ item.inventory_id }}{% endblock %}
+{% block page_title %}Enter Device Serial Numbers{% endblock %}
+{% block page_subtitle %}
+<p class="text-muted small mb-0">
+    Assign unique serial numbers for all <strong>{{ required_count }}</strong> units under
+    <strong>{{ item.inventory_id }}</strong> &mdash; {{ item.item_name }}
+</p>
+{% endblock %}
+{% block page_actions %}
+<a href="{% url 'inventory:item_detail' item.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-eye me-1"></i> View Item</a>
+<a href="{% url 'inventory:item_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Inventory List</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-4">
+    <div class="row g-3 small align-items-center">
+        <div class="col-md-3"><span class="text-muted d-block">Inventory ID</span><strong>{{ item.inventory_id }}</strong></div>
+        <div class="col-md-3"><span class="text-muted d-block">Product / Category</span><strong>{{ item.item_name }}</strong> <span class="text-muted">({{ item.category.name }})</span></div>
+        <div class="col-md-3"><span class="text-muted d-block">Territory / Department</span><strong>{{ item.division.division_name }}</strong> / {{ item.department.department_name }}</div>
+        <div class="col-md-3"><span class="text-muted d-block">Units Requiring Serials</span><span class="badge bg-primary">{{ required_count }} Devices</span></div>
+    </div>
+</div>
+
+<div class="rail-card p-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom pb-2 mb-3">
+        <div>
+            <h2 class="h6 fw-bold text-primary mb-0"><i class="bi bi-upc-scan me-1"></i> Bulk Device &amp; Serial Numbers (1 to {{ required_count }})</h2>
+            <p class="text-muted small mb-0">Assign one common Master Serial Number for the bulk lot, plus each unit's unique Device Serial Number and Serial Number.</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#bulkPasteSerialBox" aria-expanded="false">
+                <i class="bi bi-clipboard-plus me-1"></i> Paste List
+            </button>
+            <span class="badge bg-light text-dark border" id="serialCounterBadge">0 / {{ required_count }} complete</span>
+        </div>
+    </div>
+
+    <div class="collapse mb-3" id="bulkPasteSerialBox">
+        <div class="p-3 border rounded-3 bg-light-subtle">
+            <label for="bulkSerialTextarea" class="form-label small fw-semibold mb-1">
+                Paste Pairs (<code>DeviceSerial, SerialNumber</code> per line) or Single Serial List
+            </label>
+            <textarea id="bulkSerialTextarea" class="form-control form-control-sm mb-2" rows="3" placeholder="e.g.&#10;DEV-001, SN-001&#10;DEV-002, SN-002&#10;DEV-003, SN-003"></textarea>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="small text-muted">Accepts <code>DeviceSerial, SerialNumber</code> (comma/tab) or one serial per line.</span>
+                <button type="button" class="btn btn-rail-primary btn-sm" id="applyBulkSerialsBtn">
+                    <i class="bi bi-magic me-1"></i> Fill Device Rows
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <form method="post" id="deviceSerialEntryForm" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div id="clientSerialDupAlert" class="alert alert-warning small d-none">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> Duplicate Device Serial Numbers or Serial Numbers detected within your entries. Every unit must be unique.
+        </div>
+
+        <div class="mb-3 p-3 border rounded-3 bg-light-subtle">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.master_serial_number.id_for_label }}">
+                        {{ form.master_serial_number.label }}
+                    </label>
+                    {{ form.master_serial_number }}
+                    <div class="form-text">One common Master Serial Number applied to the entire {{ required_count }}-unit bulk lot (e.g. MASTER-001).</div>
+                    {% if form.master_serial_number.errors %}
+                    <div class="text-danger small mt-1">{{ form.master_serial_number.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-md-6 small text-muted">
+                    Total Quantity: <strong class="text-dark">{{ required_count }}</strong> &middot;
+                    Each unit holds its own unique <strong>Device Serial Number</strong> and <strong>Serial Number</strong> linked to <strong>{{ item.inventory_id }}</strong>.
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 90px;">Device No.</th>
+                        <th style="width: 200px;">Master Serial Number</th>
+                        <th>Device Serial Number <span class="text-danger">*</span></th>
+                        <th>Serial Number <span class="text-danger">*</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in serial_rows %}
+                    <tr>
+                        <td class="fw-bold text-center bg-light-subtle">#{{ row.index }}</td>
+                        <td>
+                            <span class="badge bg-dark-subtle text-dark font-monospace master-serial-preview">
+                                {{ form.master_serial_number.value|default:item.master_serial_number|default:"— Not Set —" }}
+                            </span>
+                        </td>
+                        <td>
+                            <label class="visually-hidden" for="{{ row.device_field.id_for_label }}">{{ row.device_field.label }}</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text text-muted">#{{ row.index }}</span>
+                                {{ row.device_field }}
+                            </div>
+                            {% if row.device_field.errors %}
+                            <div class="text-danger small mt-1">{{ row.device_field.errors|join:", " }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <label class="visually-hidden" for="{{ row.serial_field.id_for_label }}">{{ row.serial_field.label }}</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text text-muted">#{{ row.index }}</span>
+                                {{ row.serial_field }}
+                            </div>
+                            {% if row.serial_field.errors %}
+                            <div class="text-danger small mt-1">{{ row.serial_field.errors|join:", " }}</div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary"><i class="bi bi-check2-all me-1"></i> Save All Serial Numbers</button>
+            <a href="{% url 'inventory:item_detail' item.pk %}" class="btn btn-outline-secondary">Skip for Now</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const masterInput = document.getElementById('id_master_serial_number');
+    const masterBadges = Array.from(document.querySelectorAll('.master-serial-preview'));
+    if (masterInput && masterBadges.length) {
+        const syncMasterBadges = () => {
+            const val = masterInput.value.trim();
+            masterBadges.forEach(b => { b.textContent = val || '— Not Set —'; });
+        };
+        masterInput.addEventListener('input', syncMasterBadges);
+    }
+    const deviceInputs = Array.from(document.querySelectorAll('[data-device-serial-entry="1"]'));
+    const serialInputs = Array.from(document.querySelectorAll('[data-serial-entry="1"]'));
+    const badge = document.getElementById('serialCounterBadge');
+    const dupAlert = document.getElementById('clientSerialDupAlert');
+
+    function markDupGroup(groupInputs) {
+        const counts = new Map();
+        groupInputs.forEach(inp => {
+            const val = inp.value.trim();
+            if (val) {
+                const key = val.toLowerCase();
+                counts.set(key, (counts.get(key) || 0) + 1);
+            }
+        });
+        let dupFound = false;
+        groupInputs.forEach(inp => {
+            const key = inp.value.trim().toLowerCase();
+            if (key && counts.get(key) > 1) {
+                dupFound = true;
+                inp.classList.add('is-invalid');
+            } else {
+                inp.classList.remove('is-invalid');
+            }
+        });
+        return dupFound;
+    }
+
+    function checkSerialInputs() {
+        const dupDev = markDupGroup(deviceInputs);
+        const dupSn = markDupGroup(serialInputs);
+        let readyRows = 0;
+        const rowCount = serialInputs.length;
+        for (let i = 0; i < rowCount; i++) {
+            const hasDev = deviceInputs[i] ? Boolean(deviceInputs[i].value.trim()) : true;
+            const hasSn = Boolean(serialInputs[i].value.trim());
+            if (hasDev && hasSn) readyRows += 1;
+        }
+        if (badge) badge.textContent = `${readyRows} / ${rowCount} complete`;
+        if (dupAlert) dupAlert.classList.toggle('d-none', !(dupDev || dupSn));
+    }
+
+    const allFlowInputs = [];
+    for (let i = 0; i < serialInputs.length; i++) {
+        if (deviceInputs[i]) allFlowInputs.push(deviceInputs[i]);
+        allFlowInputs.push(serialInputs[i]);
+    }
+    allFlowInputs.forEach((inp, idx) => {
+        inp.addEventListener('input', checkSerialInputs);
+        inp.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (idx + 1 < allFlowInputs.length) {
+                    allFlowInputs[idx + 1].focus();
+                } else {
+                    const submitBtn = document.querySelector('#deviceSerialEntryForm button[type="submit"]');
+                    if (submitBtn) submitBtn.focus();
+                }
+            }
+        });
+    });
+    checkSerialInputs();
+
+    const pasteBox = document.getElementById('bulkSerialTextarea');
+    const applyBtn = document.getElementById('applyBulkSerialsBtn');
+    if (pasteBox && applyBtn) {
+        applyBtn.addEventListener('click', function () {
+            const lines = pasteBox.value
+                .split(/\r?\n/)
+                .map(s => s.trim())
+                .filter(Boolean);
+            let filledFromPairs = false;
+            lines.forEach((line, i) => {
+                if (i >= serialInputs.length) return;
+                if (line.includes(',') || line.includes('\t')) {
+                    filledFromPairs = true;
+                    const parts = line.split(/[,\t]+/).map(p => p.trim());
+                    if (parts[0] && deviceInputs[i]) deviceInputs[i].value = parts[0];
+                    if (parts[1]) serialInputs[i].value = parts[1];
+                }
+            });
+            if (!filledFromPairs) {
+                const tokens = pasteBox.value
+                    .split(/[\r\n,;]+/)
+                    .map(s => s.trim())
+                    .filter(Boolean);
+                tokens.forEach((sn, i) => {
+                    if (i < serialInputs.length) serialInputs[i].value = sn;
+                });
+            }
+            checkSerialInputs();
+        });
+    }
+});
+</script>
+{% endblock %}

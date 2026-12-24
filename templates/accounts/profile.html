@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}My Profile{% endblock %}
+{% block page_title %}My Account &amp; Password{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3"><i class="bi bi-person-badge me-2 text-primary"></i>Profile Information</h2>
+            <div class="mb-3 small text-muted">
+                Username: <strong>@{{ user.username }}</strong> &middot; Role: <strong>{{ user.role_display }}</strong><br>
+                Employee ID: <strong>{{ user.employee_id|default:"—" }}</strong> &middot;
+                Designation: <strong>{{ user.designation|default:"—" }}</strong> &middot;
+                Territory / Dept: <strong>{{ user.division.division_name|default:"All" }} / {{ user.department.department_name|default:"—" }}</strong> &middot;
+                Joined: {{ user.date_joined|date:"Y-m-d" }}
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="update_profile">
+                {% for field in profile_form %}
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}<div class="text-danger small">{{ field.errors|join:", " }}</div>{% endif %}
+                </div>
+                {% endfor %}
+                <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-save me-1"></i> Update Profile</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="rail-card p-4 h-100">
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3"><i class="bi bi-shield-lock me-2 text-warning"></i>Change Password</h2>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="change_password">
+                {% for field in password_form %}
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}<div class="text-danger small">{{ field.errors|join:", " }}</div>{% endif %}
+                </div>
+                {% endfor %}
+                <button type="submit" class="btn btn-rail-amber btn-sm"><i class="bi bi-key me-1"></i> Change Password</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

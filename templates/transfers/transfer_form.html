@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{% if mode == 'Edit' %}Edit Transfer {{ transfer.transfer_id }}{% else %}Initiate Transfer{% endif %}{% endblock %}
+{% block page_title %}{% if mode == 'Edit' %}Edit Transfer: {{ transfer.transfer_id }}{% else %}Initiate Inter-Territory Inventory Transfer{% endif %}{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Select an item to auto-fill sending territory &amp; store details and check available balance</p>{% endblock %}
+{% block page_actions %}
+{% if transfer %}<a href="{% url 'transfers:transfer_detail' transfer.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-eye me-1"></i> View Transfer</a>{% endif %}
+<a href="{% url 'transfers:transfer_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Transfers</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-4">
+    <div class="alert alert-info small py-2 mb-3">
+        <i class="bi bi-info-circle-fill me-1"></i>
+        Stock stays in the sending territory until <strong>Dispatched</strong>, remains tracked as <strong>In Transit</strong> while moving, and is added to the receiving territory only when <strong>Confirmed Received</strong>.
+    </div>
+    <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% if mode != 'Edit' %}{% submission_token %}{% endif %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+        <!-- 1. Item & Quantity -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-box-seam me-1"></i> 1. Stock Item &amp; Transfer Quantity</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.inventory_item.id_for_label }}">{{ form.inventory_item.label }} <span class="text-danger">*</span></label>
+                    {{ form.inventory_item }}
+                    {% if form.inventory_item.errors %}<div class="text-danger small mt-1">{{ form.inventory_item.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.quantity_transferred.id_for_label }}">{{ form.quantity_transferred.label }} <span class="text-danger">*</span></label>
+                    {{ form.quantity_transferred }}
+                    {% if form.quantity_transferred.errors %}<div class="text-danger small mt-1">{{ form.quantity_transferred.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.transfer_date.id_for_label }}">{{ form.transfer_date.label }} <span class="text-danger">*</span></label>
+                    {{ form.transfer_date }}
+                    {% if form.transfer_date.errors %}<div class="text-danger small mt-1">{{ form.transfer_date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12">
+                    <div id="itemLiveInfoBanner" class="rail-live-banner d-none" data-autofill="transfer"></div>
+                </div>
+                {% if mode != 'Edit' %}
+                <div class="col-12 d-none" id="transferSerialPanel">
+                    <div class="border rounded-3 p-3 bg-light-subtle">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold small text-dark"><i class="bi bi-upc-scan text-primary me-1"></i> Select Available Serial Number(s) to Transfer</span>
+                            <span class="badge bg-secondary-subtle text-dark border" id="transferSerialBadge">0 selected</span>
+                        </div>
+                        <div id="transferSerialList" class="serial-picker-grid"></div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 2. Route (Sending -> Receiving) -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-arrow-left-right me-1"></i> 2. Source &amp; Destination Territories</h2>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.sending_division.id_for_label }}">{{ form.sending_division.label }} <span class="text-danger">*</span></label>
+                    {{ form.sending_division }}
+                    {% if form.sending_division.errors %}<div class="text-danger small mt-1">{{ form.sending_division.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.sending_department.id_for_label }}">{{ form.sending_department.label }} <span class="text-danger">*</span></label>
+                    {{ form.sending_department }}
+                    {% if form.sending_department.errors %}<div class="text-danger small mt-1">{{ form.sending_department.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.sending_location.id_for_label }}">{{ form.sending_location.label }} <span class="text-danger">*</span></label>
+                    {{ form.sending_location }}
+                    {% if form.sending_location.errors %}<div class="text-danger small mt-1">{{ form.sending_location.errors|join:", " }}</div>{% endif %}
+                </div>
+
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.receiving_division.id_for_label }}">{{ form.receiving_division.label }} <span class="text-danger">*</span></label>
+                    {{ form.receiving_division }}
+                    {% if form.receiving_division.errors %}<div class="text-danger small mt-1">{{ form.receiving_division.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.receiving_department.id_for_label }}">{{ form.receiving_department.label }} <span class="text-danger">*</span></label>
+                    {{ form.receiving_department }}
+                    {% if form.receiving_department.errors %}<div class="text-danger small mt-1">{{ form.receiving_department.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.receiving_storage_location.id_for_label }}">{{ form.receiving_storage_location.label }}</label>
+                    {{ form.receiving_storage_location }}
+                    {% if form.receiving_storage_location.errors %}<div class="text-danger small mt-1">{{ form.receiving_storage_location.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold" for="{{ form.receiving_location.id_for_label }}">{{ form.receiving_location.label }} <span class="text-danger">*</span></label>
+                    {{ form.receiving_location }}
+                    {% if form.receiving_location.errors %}<div class="text-danger small mt-1">{{ form.receiving_location.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Reason & Remarks -->
+        <div class="mb-3">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-chat-left-text me-1"></i> 3. Reason, STR Document &amp; Remarks</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.transfer_reason.id_for_label }}">{{ form.transfer_reason.label }} <span class="text-danger">*</span></label>
+                    {{ form.transfer_reason }}
+                    {% if form.transfer_reason.errors %}<div class="text-danger small mt-1">{{ form.transfer_reason.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.str_document.id_for_label }}">{{ form.str_document.label }}</label>
+                    {{ form.str_document }}
+                    <div class="form-text">Upload Stock Transfer Request / Note (STR) as PDF, JPG, or JPEG (max 20 MB). Preview renders before saving.</div>
+                    {% if form.str_document.errors %}<div class="text-danger small mt-1">{{ form.str_document.errors|join:", " }}</div>{% endif %}
+                    {% if transfer and transfer.str_document %}
+                    <div class="mt-2">
+                        {% render_document_card transfer.str_document title="Current STR Document" viewer_id="editStrDoc" %}
+                        {% if form.remove_str_document %}
+                        <div class="form-check mt-2">
+                            {{ form.remove_str_document }}
+                            <label class="form-check-label small text-danger fw-medium" for="{{ form.remove_str_document.id_for_label }}">{{ form.remove_str_document.label }}</label>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ form.dispatch_remarks.id_for_label }}">{{ form.dispatch_remarks.label }}</label>
+                    {{ form.dispatch_remarks }}
+                    {% if form.dispatch_remarks.errors %}<div class="text-danger small mt-1">{{ form.dispatch_remarks.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary"><i class="bi bi-check-lg me-1"></i> {% if mode == 'Edit' %}Save Transfer Changes{% else %}Create Transfer Request{% endif %}</button>
+            <a href="{% if transfer %}{% url 'transfers:transfer_detail' transfer.pk %}{% else %}{% url 'transfers:transfer_list' %}{% endif %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const wireDivDep = (divId, deptId, storeId) => {
+        const divEl = document.getElementById(divId);
+        const deptEl = document.getElementById(deptId);
+        const storeEl = storeId ? document.getElementById(storeId) : null;
+        if (!divEl || !deptEl) return;
+        const syncDeps = async () => {
+            if (!divEl.value) return;
+            const resp = await fetch(`/divisions/api/dependencies/?division_id=${encodeURIComponent(divEl.value)}`);
+            if (!resp.ok) return;
+            const data = await resp.json();
+            const fill = (sel, items) => {
+                if (!sel || sel.disabled) return;
+                const cur = sel.value;
+                sel.innerHTML = '<option value="">---------</option>';
+                items.forEach(x => {
+                    const o = document.createElement('option');
+                    o.value = x.id;
+                    o.textContent = x.label;
+                    if (x.name) {
+                        o.dataset.locText = x.station_name ? `${x.name} (${x.station_name})` : x.name;
+                    }
+                    if (String(x.id) === String(cur)) o.selected = true;
+                    sel.appendChild(o);
+                });
+            };
+            fill(deptEl, data.departments || []);
+            if (storeEl) fill(storeEl, data.storage_locations || []);
+        };
+        if (divEl.value) syncDeps();
+        divEl.addEventListener('change', syncDeps);
+    };
+    wireDivDep('id_sending_division', 'id_sending_department', null);
+    wireDivDep('id_receiving_division', 'id_receiving_department', 'id_receiving_storage_location');
+
+    const recvStoreEl = document.getElementById('id_receiving_storage_location');
+    const recvLocEl = document.getElementById('id_receiving_location');
+    if (recvStoreEl && recvLocEl) {
+        const syncReceivingLocation = () => {
+            const opt = recvStoreEl.options[recvStoreEl.selectedIndex];
+            const locText = opt && opt.value ? (opt.dataset.locText || opt.textContent.trim()) : '';
+            if (!locText) return;
+            const prevAuto = recvLocEl.dataset.autofilledVal || '';
+            if (!recvLocEl.value.trim() || recvLocEl.value.trim() === prevAuto) {
+                recvLocEl.value = locText;
+                recvLocEl.dataset.autofilledVal = locText;
+            }
+        };
+        recvStoreEl.addEventListener('change', syncReceivingLocation);
+    }
+});
+</script>
+{% endblock %}

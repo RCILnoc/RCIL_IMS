@@ -1,0 +1,180 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{% if mode == 'Edit' %}Edit Outgoing {{ issue.transaction_id }}{% else %}Issue Inventory{% endif %}{% endblock %}
+{% block page_title %}{% if mode == 'Edit' %}Edit Outgoing Issue: {{ issue.transaction_id }}{% else %}Issue Outgoing Inventory{% endif %}{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Select an available item to auto-fill territory details and view live stock before issuing</p>{% endblock %}
+{% block page_actions %}
+{% if issue %}<a href="{% url 'outgoing:issue_detail' issue.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-eye me-1"></i> View Record</a>{% endif %}
+<a href="{% url 'outgoing:issue_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Outgoing</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-4">
+    <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% if mode != 'Edit' %}{% submission_token %}{% endif %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+        <!-- 1. Item & Quantity -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-box-seam me-1"></i> 1. Select Stock, Serial Numbers &amp; Quantity</h2>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.inventory_item.id_for_label }}">{{ form.inventory_item.label }} <span class="text-danger">*</span></label>
+                    {{ form.inventory_item }}
+                    {% if form.inventory_item.errors %}<div class="text-danger small mt-1">{{ form.inventory_item.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.serial_number.id_for_label }}">{{ form.serial_number.label }} <span class="text-danger d-none" id="issueSerialReqStar">*</span></label>
+                    {{ form.serial_number }}
+                    <div class="form-text" id="issueSerialHelp">Select from registered serials or add new serial(s) below.</div>
+                    {% if form.serial_number.errors %}<div class="text-danger small mt-1">{{ form.serial_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold" for="{{ form.quantity_issued.id_for_label }}">{{ form.quantity_issued.label }} <span class="text-danger">*</span></label>
+                    {{ form.quantity_issued }}
+                    {% if form.quantity_issued.errors %}<div class="text-danger small mt-1">{{ form.quantity_issued.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.status.id_for_label }}">{{ form.status.label }} <span class="text-danger">*</span></label>
+                    {{ form.status }}
+                    {% if form.status.errors %}<div class="text-danger small mt-1">{{ form.status.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12">
+                    <div id="itemLiveInfoBanner" class="rail-live-banner d-none" data-autofill="outgoing"></div>
+                </div>
+                {% if mode != 'Edit' %}
+                <div class="col-12 d-none" id="issueSerialPanel">
+                    <div class="border rounded-3 p-3 bg-light-subtle">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <div>
+                                <span class="fw-semibold small text-dark"><i class="bi bi-upc-scan text-primary me-1"></i> Serial Number Selection &amp; Quick Add</span>
+                                <span class="small text-muted ms-2" id="issueSerialPanelSub">Choose available unit serials or add new ones</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-secondary-subtle text-dark border" id="issueSerialCountBadge">0 selected</span>
+                                <button type="button" class="btn btn-outline-primary btn-xs" id="addIssueSerialBtn">
+                                    <i class="bi bi-plus-lg me-1"></i> Add Serial Number
+                                </button>
+                            </div>
+                        </div>
+                        <div id="availableSerialPickerWrap" class="d-none mb-2">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <input type="search" id="availableSerialSearch" class="form-control form-control-sm" style="max-width: 280px;" placeholder="Filter available serials...">
+                                <div class="form-check form-switch mb-0 small">
+                                    <input class="form-check-input" type="checkbox" id="syncQtyFromSerials" checked>
+                                    <label class="form-check-label text-muted" for="syncQtyFromSerials">Auto-match Quantity to checked serials</label>
+                                </div>
+                            </div>
+                            <div id="availableSerialList" class="serial-picker-grid"></div>
+                        </div>
+                        <div id="newSerialInputsContainer" class="row g-2"></div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 2. Recipient Details -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-person-badge me-1"></i> 2. Recipient / Employee Details</h2>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.recipient_name.id_for_label }}">{{ form.recipient_name.label }} <span class="text-danger">*</span></label>
+                    {{ form.recipient_name }}
+                    {% if form.recipient_name.errors %}<div class="text-danger small mt-1">{{ form.recipient_name.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.employee_id.id_for_label }}">{{ form.employee_id.label }} <span class="text-danger">*</span></label>
+                    {{ form.employee_id }}
+                    {% if form.employee_id.errors %}<div class="text-danger small mt-1">{{ form.employee_id.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.designation.id_for_label }}">{{ form.designation.label }}</label>
+                    {{ form.designation }}
+                    {% if form.designation.errors %}<div class="text-danger small mt-1">{{ form.designation.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+                    {{ form.email }}
+                    {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.mobile_number.id_for_label }}">{{ form.mobile_number.label }}</label>
+                    {{ form.mobile_number }}
+                    {% if form.mobile_number.errors %}<div class="text-danger small mt-1">{{ form.mobile_number.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Deployment Location & Schedule -->
+        <div class="mb-3">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-geo-alt-fill me-1"></i> 3. Deployment Location &amp; Purpose</h2>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.division.id_for_label }}">{{ form.division.label }} <span class="text-danger">*</span></label>
+                    {{ form.division }}
+                    {% if form.division.errors %}<div class="text-danger small mt-1">{{ form.division.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.department.id_for_label }}">{{ form.department.label }} <span class="text-danger">*</span></label>
+                    {{ form.department }}
+                    {% if form.department.errors %}<div class="text-danger small mt-1">{{ form.department.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.railway_line.id_for_label }}">{{ form.railway_line.label }}</label>
+                    {{ form.railway_line }}
+                    {% if form.railway_line.errors %}<div class="text-danger small mt-1">{{ form.railway_line.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.station_location.id_for_label }}">{{ form.station_location.label }}</label>
+                    {{ form.station_location }}
+                    {% if form.station_location.errors %}<div class="text-danger small mt-1">{{ form.station_location.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.issue_date.id_for_label }}">{{ form.issue_date.label }} <span class="text-danger">*</span></label>
+                    {{ form.issue_date }}
+                    {% if form.issue_date.errors %}<div class="text-danger small mt-1">{{ form.issue_date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.expected_return_date.id_for_label }}">{{ form.expected_return_date.label }}</label>
+                    {{ form.expected_return_date }}
+                    {% if form.expected_return_date.errors %}<div class="text-danger small mt-1">{{ form.expected_return_date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.purpose_of_issue.id_for_label }}">{{ form.purpose_of_issue.label }} <span class="text-danger">*</span></label>
+                    {{ form.purpose_of_issue }}
+                    {% if form.purpose_of_issue.errors %}<div class="text-danger small mt-1">{{ form.purpose_of_issue.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.delivery_challan_document.id_for_label }}">{{ form.delivery_challan_document.label }}</label>
+                    {{ form.delivery_challan_document }}
+                    <div class="form-text">Supported formats: PDF, JPG, JPEG (max 20 MB). Preview appears upon selection.</div>
+                    {% if form.delivery_challan_document.errors %}<div class="text-danger small mt-1">{{ form.delivery_challan_document.errors|join:", " }}</div>{% endif %}
+                    {% if issue and issue.delivery_challan_document %}
+                    <div class="mt-2">
+                        {% render_document_card issue.delivery_challan_document title="Current Delivery Challan" viewer_id="editChallanDoc" %}
+                        {% if form.remove_delivery_challan_document %}
+                        <div class="form-check mt-2">
+                            {{ form.remove_delivery_challan_document }}
+                            <label class="form-check-label small text-danger fw-medium" for="{{ form.remove_delivery_challan_document.id_for_label }}">{{ form.remove_delivery_challan_document.label }}</label>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.handover_remarks.id_for_label }}">{{ form.handover_remarks.label }}</label>
+                    {{ form.handover_remarks }}
+                    {% if form.handover_remarks.errors %}<div class="text-danger small mt-1">{{ form.handover_remarks.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary"><i class="bi bi-check-lg me-1"></i> {% if mode == 'Edit' %}Save Outgoing Changes{% else %}Issue Inventory &amp; Deduct Stock{% endif %}</button>
+            <a href="{% if issue %}{% url 'outgoing:issue_detail' issue.pk %}{% else %}{% url 'outgoing:issue_list' %}{% endif %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

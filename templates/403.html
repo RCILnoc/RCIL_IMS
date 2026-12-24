@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Access Denied{% endblock %}
+{% block page_title %}Access Denied (403){% endblock %}
+{% block content %}
+<div class="rail-card p-5 text-center mx-auto mt-3" style="max-width: 560px;">
+    <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger mb-3" style="width: 72px; height: 72px; font-size: 2rem;">
+        <i class="bi bi-shield-exclamation"></i>
+    </div>
+    <h2 class="h4 fw-bold">Administrator Permission Required</h2>
+    <p class="text-muted mb-4">
+        Your current role (<strong>{{ user.role_display }}</strong>) has read-only access and is not permitted to perform this operation.
+    </p>
+    <div class="d-flex justify-content-center gap-2 flex-wrap">
+        <button type="button" onclick="history.back()" class="btn btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i> Go Back</button>
+        <a href="{% url 'dashboard:index' %}" class="btn btn-rail-primary"><i class="bi bi-house-door me-1"></i> Return to Dashboard</a>
+    </div>
+</div>
+{% endblock %}

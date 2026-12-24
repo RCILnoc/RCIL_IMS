@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{{ issue.transaction_id }}{% endblock %}
+{% block page_title %}Handover Record: {{ issue.transaction_id }}{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role and issue.remaining_quantity > 0 and issue.status != 'CANCELLED' %}
+    {% if issue.status == 'ISSUED' %}
+    <form method="post" action="{% url 'outgoing:issue_mark_in_use' issue.pk %}" class="d-inline">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-check2-circle me-1"></i> Mark In Use</button>
+    </form>
+    {% endif %}
+    <a href="{% url 'returns:return_create' %}?outgoing={{ issue.pk }}" class="btn btn-rail-amber btn-sm"><i class="bi bi-arrow-return-left me-1"></i> Record Return / Faulty</a>
+{% endif %}
+{% if user.is_admin_role %}
+<a href="{% url 'outgoing:issue_edit' issue.pk %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>
+{% url 'outgoing:issue_delete' issue.pk as del_url %}
+{% include 'includes/delete_button.html' with action_url=del_url entity_name='outgoing issue' item_label=issue.transaction_id extra_note='Unreturned stock will be restored to available inventory.' btn_label='Delete' %}
+{% endif %}
+<a href="{% url 'outgoing:issue_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="rail-card p-4">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                <h2 class="h6 fw-bold mb-0">Handover Details</h2>
+                {% status_badge issue.effective_status issue.effective_status_label %}
+            </div>
+            <div class="row g-3 small">
+                <div class="col-md-4"><span class="text-muted d-block">Inventory ID</span><a href="{% url 'inventory:item_detail' issue.inventory_item.pk %}" class="fw-bold">{{ issue.inventory_item.inventory_id }}</a></div>
+                <div class="col-md-4"><span class="text-muted d-block">Item Name</span><strong>{{ issue.inventory_item.item_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Serial Number</span><strong>{{ issue.serial_number|default:"N/A" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Quantity Issued</span><strong class="fs-6">{{ issue.quantity_issued }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Quantity Returned</span><strong class="fs-6">{{ issue.quantity_returned }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Pending Return</span><strong class="fs-6 text-primary">{{ issue.remaining_quantity }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Recipient Name</span><strong>{{ issue.recipient_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Employee ID</span><strong>{{ issue.employee_id }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Designation</span><strong>{{ issue.designation|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Email</span><strong>{{ issue.email|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Mobile</span><strong>{{ issue.mobile_number|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Issued By</span><strong>{{ issue.issued_by.username|default:"System" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Territory / Dept</span><strong>{{ issue.division.division_name }} / {{ issue.department.department_name }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Railway Line</span><strong>{{ issue.railway_line.line_name|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Station / Location</span><strong>{{ issue.station_location|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Issue Date</span><strong>{{ issue.issue_date }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Expected Return</span><strong class="{% if issue.is_overdue %}text-danger{% endif %}">{{ issue.expected_return_date|default:"—" }}</strong></div>
+                <div class="col-md-4"><span class="text-muted d-block">Actual Return</span><strong>{{ issue.actual_return_date|default:"—" }}</strong></div>
+                <div class="col-12"><span class="text-muted d-block">Purpose of Issue</span>{{ issue.purpose_of_issue }}</div>
+                <div class="col-12"><span class="text-muted d-block">Handover Remarks</span>{{ issue.handover_remarks|default:"—" }}</div>
+                <div class="col-12 text-muted border-top pt-2">Created {{ issue.created_at|date:"Y-m-d H:i" }} &middot; Last Updated {{ issue.updated_at|date:"Y-m-d H:i" }}</div>
+                <div class="col-12 mt-2">
+                    {% render_document_card issue.delivery_challan_document title="Delivery Challan" empty_message="No Delivery Challan uploaded for this outgoing transaction." viewer_id="challanDocViewer" %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="rail-card p-4 mb-3">
+            <h2 class="h6 fw-bold border-bottom pb-2 mb-3">Linked Return Records</h2>
+            {% for r in returns %}
+            <div class="border rounded p-2 mb-2 small">
+                <div class="d-flex justify-content-between">
+                    <a href="{% url 'returns:return_detail' r.pk %}" class="fw-bold">{{ r.transaction_id }}</a>
+                    {% status_badge r.repair_status %}
+                </div>
+                <div class="text-muted">Qty: {{ r.returned_quantity }} &middot; {{ r.get_reason_for_return_display }} &middot; {{ r.return_date }}</div>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No returns recorded against this issue yet.</p>
+            {% endfor %}
+        </div>
+
+        {% if user.is_admin_role and issue.quantity_returned == 0 and issue.status != 'CANCELLED' %}
+        <div class="rail-card p-4">
+            <h2 class="h6 fw-bold text-danger border-bottom pb-2 mb-3">Cancel Mistaken Issue</h2>
+            <form method="post" action="{% url 'outgoing:issue_cancel' issue.pk %}">
+                {% csrf_token %}
+                <div class="mb-2">
+                    <input type="text" name="reason" class="form-control form-control-sm" placeholder="Reason for cancellation..." required>
+                </div>
+                <button type="submit" class="btn btn-outline-danger btn-sm w-100" data-confirm="Cancel this outgoing transaction and restore available stock?">
+                    <i class="bi bi-x-circle me-1"></i> Cancel Issue &amp; Restore Stock
+                </button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

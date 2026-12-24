@@ -1,0 +1,244 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{% if mode == 'Edit' %}Edit Inward {{ receipt.transaction_id }}{% else %}Record Inward Receipt{% endif %}{% endblock %}
+{% block page_title %}{% if mode == 'Edit' %}Edit Inward Receipt: {{ receipt.transaction_id }}{% else %}Record Received / Inward Inventory{% endif %}{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Log incoming stock receipts, supplier details, and inspection acceptance</p>{% endblock %}
+{% block page_actions %}
+{% if receipt %}<a href="{% url 'inward:receipt_detail' receipt.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-eye me-1"></i> View Receipt</a>{% endif %}
+<a href="{% url 'inward:receipt_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Inward Register</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-4">
+    <div class="alert alert-info small py-2 mb-3">
+        <i class="bi bi-info-circle-fill me-1"></i>
+        New inward receipts start as <strong>Pending Inspection</strong> or <strong>Received (Uninspected)</strong> and add 0 usable stock until finalized via the <strong>Inspection Gate</strong>.
+    </div>
+    <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% if mode != 'Edit' %}{% submission_token %}{% endif %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+        <!-- 1. Item & Inspection Decision -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-box-arrow-in-down me-1"></i> 1. Item, Quantity &amp; Inspection Status</h2>
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label fw-semibold" for="{{ form.inventory_item.id_for_label }}">{{ form.inventory_item.label }} <span class="text-danger">*</span></label>
+                    {{ form.inventory_item }}
+                    {% if form.inventory_item.errors %}<div class="text-danger small mt-1">{{ form.inventory_item.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.item_category.id_for_label }}">{{ form.item_category.label }}</label>
+                    {{ form.item_category }}
+                    {% if form.item_category.help_text %}<div class="form-text">{{ form.item_category.help_text }}</div>{% endif %}
+                    {% if form.item_category.errors %}<div class="text-danger small mt-1">{{ form.item_category.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.inward_type.id_for_label }}">{{ form.inward_type.label }} <span class="text-danger">*</span></label>
+                    {{ form.inward_type }}
+                    {% if form.inward_type.errors %}<div class="text-danger small mt-1">{{ form.inward_type.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12">
+                    <div id="itemLiveInfoBanner" class="rail-live-banner d-none" data-autofill="inward"></div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.quantity_received.id_for_label }}">{{ form.quantity_received.label }} <span class="text-danger">*</span></label>
+                    {{ form.quantity_received }}
+                    {% if form.quantity_received.errors %}<div class="text-danger small mt-1">{{ form.quantity_received.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.inspection_status.id_for_label }}">{{ form.inspection_status.label }} <span class="text-danger">*</span></label>
+                    {{ form.inspection_status }}
+                    {% if form.inspection_status.errors %}<div class="text-danger small mt-1">{{ form.inspection_status.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3 {% if mode != 'Edit' %}d-none{% endif %}" id="acceptedQtyGroup">
+                    <label class="form-label fw-semibold" for="{{ form.accepted_quantity.id_for_label }}">{{ form.accepted_quantity.label }}</label>
+                    {{ form.accepted_quantity }}
+                    {% if form.accepted_quantity.help_text %}<div class="form-text">{{ form.accepted_quantity.help_text }}</div>{% endif %}
+                    {% if form.accepted_quantity.errors %}<div class="text-danger small mt-1">{{ form.accepted_quantity.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.item_condition.id_for_label }}">{{ form.item_condition.label }} <span class="text-danger">*</span></label>
+                    {{ form.item_condition }}
+                    {% if form.item_condition.errors %}<div class="text-danger small mt-1">{{ form.item_condition.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Source & Procurement Reference -->
+        <div class="mb-4">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-truck me-1"></i> 2. Source, Vendor &amp; Reference</h2>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.received_from.id_for_label }}">{{ form.received_from.label }} <span class="text-danger">*</span></label>
+                    {{ form.received_from }}
+                    {% if form.received_from.errors %}<div class="text-danger small mt-1">{{ form.received_from.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.supplier_vendor.id_for_label }}">{{ form.supplier_vendor.label }}</label>
+                    {{ form.supplier_vendor }}
+                    {% if form.supplier_vendor.errors %}<div class="text-danger small mt-1">{{ form.supplier_vendor.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.source_location.id_for_label }}">{{ form.source_location.label }}</label>
+                    {{ form.source_location }}
+                    {% if form.source_location.errors %}<div class="text-danger small mt-1">{{ form.source_location.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.source_division.id_for_label }}">{{ form.source_division.label }}</label>
+                    {{ form.source_division }}
+                    {% if form.source_division.errors %}<div class="text-danger small mt-1">{{ form.source_division.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.source_department.id_for_label }}">{{ form.source_department.label }}</label>
+                    {{ form.source_department }}
+                    {% if form.source_department.errors %}<div class="text-danger small mt-1">{{ form.source_department.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.purchase_order_number.id_for_label }}">{{ form.purchase_order_number.label }}</label>
+                    {{ form.purchase_order_number }}
+                    {% if form.purchase_order_number.errors %}<div class="text-danger small mt-1">{{ form.purchase_order_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.invoice_number.id_for_label }}">{{ form.invoice_number.label }}</label>
+                    {{ form.invoice_number }}
+                    {% if form.invoice_number.errors %}<div class="text-danger small mt-1">{{ form.invoice_number.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Receiving Territory & Notes -->
+        <div class="mb-3">
+            <h2 class="h6 fw-bold text-primary border-bottom pb-2 mb-3"><i class="bi bi-geo-alt-fill me-1"></i> 3. Receiving Location &amp; Notes</h2>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.receiving_division.id_for_label }}">{{ form.receiving_division.label }} <span class="text-danger">*</span></label>
+                    {{ form.receiving_division }}
+                    {% if form.receiving_division.errors %}<div class="text-danger small mt-1">{{ form.receiving_division.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.department.id_for_label }}">{{ form.department.label }} <span class="text-danger">*</span></label>
+                    {{ form.department }}
+                    {% if form.department.errors %}<div class="text-danger small mt-1">{{ form.department.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.railway_line.id_for_label }}">{{ form.railway_line.label }}</label>
+                    {{ form.railway_line }}
+                    {% if form.railway_line.errors %}<div class="text-danger small mt-1">{{ form.railway_line.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.receiving_location.id_for_label }}">{{ form.receiving_location.label }} <span class="text-danger">*</span></label>
+                    {{ form.receiving_location }}
+                    {% if form.receiving_location.errors %}<div class="text-danger small mt-1">{{ form.receiving_location.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ form.received_date.id_for_label }}">{{ form.received_date.label }} <span class="text-danger">*</span></label>
+                    {{ form.received_date }}
+                    {% if form.received_date.errors %}<div class="text-danger small mt-1">{{ form.received_date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label fw-semibold" for="{{ form.reason_for_receiving.id_for_label }}">{{ form.reason_for_receiving.label }} <span class="text-danger">*</span></label>
+                    {{ form.reason_for_receiving }}
+                    {% if form.reason_for_receiving.errors %}<div class="text-danger small mt-1">{{ form.reason_for_receiving.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ form.supporting_document.id_for_label }}">{{ form.supporting_document.label }}</label>
+                    {{ form.supporting_document }}
+                    <div class="form-text">Upload Purchase Order (PO) as PDF, JPG, or JPEG (max 20 MB). Preview renders before saving.</div>
+                    {% if form.supporting_document.errors %}<div class="text-danger small mt-1">{{ form.supporting_document.errors|join:", " }}</div>{% endif %}
+                    {% if receipt and receipt.supporting_document %}
+                    <div class="mt-2">
+                        {% render_document_card receipt.supporting_document title="Current Purchase Order (PO)" viewer_id="editInwardPoDoc" %}
+                        {% if form.remove_supporting_document %}
+                        <div class="form-check mt-2">
+                            {{ form.remove_supporting_document }}
+                            <label class="form-check-label small text-danger fw-medium" for="{{ form.remove_supporting_document.id_for_label }}">{{ form.remove_supporting_document.label }}</label>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ form.remarks.id_for_label }}">{{ form.remarks.label }}</label>
+                    {{ form.remarks }}
+                    {% if form.remarks.errors %}<div class="text-danger small mt-1">{{ form.remarks.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary"><i class="bi bi-check-lg me-1"></i> {% if mode == 'Edit' %}Save Inward Changes{% else %}Save Inward Receipt{% endif %}</button>
+            <a href="{% if receipt %}{% url 'inward:receipt_detail' receipt.pk %}{% else %}{% url 'inward:receipt_list' %}{% endif %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const srcDivSel = document.getElementById('id_source_division');
+    const srcDeptSel = document.getElementById('id_source_department');
+    if (srcDivSel && srcDeptSel) {
+        const syncSrcDept = async () => {
+            if (!srcDivSel.value) return;
+            try {
+                const r = await fetch(`/divisions/api/dependencies/?division_id=${encodeURIComponent(srcDivSel.value)}`);
+                if (!r.ok) return;
+                const data = await r.json();
+                const cur = srcDeptSel.value;
+                srcDeptSel.innerHTML = '<option value="">---------</option>';
+                (data.departments || []).forEach(x => {
+                    const o = document.createElement('option');
+                    o.value = x.id;
+                    o.textContent = x.label;
+                    if (String(x.id) === String(cur)) o.selected = true;
+                    srcDeptSel.appendChild(o);
+                });
+            } catch (e) {}
+        };
+        if (srcDivSel.value) syncSrcDept();
+        srcDivSel.addEventListener('change', syncSrcDept);
+    }
+
+    const statusSel = document.getElementById('id_inspection_status');
+    const qtyRec = document.getElementById('id_quantity_received');
+    const accGroup = document.getElementById('acceptedQtyGroup');
+    const accInput = document.getElementById('id_accepted_quantity');
+    if (!statusSel || !accGroup || !accInput) return;
+
+    const hintEl = document.createElement('div');
+    hintEl.className = 'form-text fw-medium';
+    accGroup.appendChild(hintEl);
+
+    const syncInspectionUi = () => {
+        if (statusSel.disabled) return;
+        const st = statusSel.value;
+        const qty = Number(qtyRec && qtyRec.value ? qtyRec.value : 0);
+        const isPartial = st === 'PARTIALLY_ACCEPTED';
+        accGroup.classList.toggle('opacity-75', !isPartial);
+        accInput.readOnly = !isPartial;
+        accInput.required = isPartial;
+        if (st === 'APPROVED') {
+            if (qty > 0) accInput.value = qty;
+            hintEl.textContent = qty > 0 ? `All ${qty} unit(s) will be accepted.` : 'All received units will be accepted.';
+            hintEl.className = 'form-text text-success fw-medium';
+        } else if (isPartial) {
+            const acc = Number(accInput.value || 0);
+            const rej = qty > acc ? qty - acc : 0;
+            hintEl.textContent = qty > 0 ? `Enter 1 to ${Math.max(1, qty - 1)} accepted (${rej} rejected).` : 'Enter partial accepted count.';
+            hintEl.className = 'form-text text-primary fw-medium';
+        } else {
+            accInput.value = 0;
+            hintEl.textContent = '0 stock posted until approved during inspection.';
+            hintEl.className = 'form-text text-muted';
+        }
+    };
+    syncInspectionUi();
+    statusSel.addEventListener('change', syncInspectionUi);
+    if (qtyRec) qtyRec.addEventListener('input', syncInspectionUi);
+    accInput.addEventListener('input', syncInspectionUi);
+});
+</script>
+{% endblock %}

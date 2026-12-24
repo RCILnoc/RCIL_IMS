@@ -1,0 +1,12 @@
+{% if user.is_admin_role %}
+<form method="post" action="{{ action_url }}" class="d-inline">
+    {% csrf_token %}
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <button type="submit"
+            class="btn btn-outline-danger btn-sm text-nowrap"
+            data-confirm="Delete {{ entity_name|default:'record' }}{% if item_label %} '{{ item_label }}'{% endif %}?{% if extra_note %} {{ extra_note }}{% endif %}"
+            title="{{ btn_label|default:'Delete' }}">
+        {% if icon_only %}<i class="bi bi-trash"></i>{% else %}<i class="bi bi-trash me-1"></i>{{ btn_label|default:'Delete' }}{% endif %}
+    </button>
+</form>
+{% endif %}

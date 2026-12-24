@@ -1,0 +1,355 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In | MPLS NOC IMS</title>
+    <link rel="icon" type="image/png" href="{% static 'img/mpls_noc_logo.png' %}">
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap/css/bootstrap.min.css' %}">
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/font/bootstrap-icons.min.css' %}">
+    <link rel="stylesheet" href="{% static 'css/railway.css' %}?v=20261216_fix1">
+    <script>
+    (function () {
+        try {
+            var saved = localStorage.getItem('mpls_ims_theme');
+            var theme = (saved === 'dark' || saved === 'light') ? saved : 'light';
+            document.documentElement.setAttribute('data-bs-theme', theme);
+        } catch (e) {}
+    })();
+    </script>
+</head>
+<body class="login-page-body">
+<div class="login-hero login-hero-noc">
+    <!-- Atmospheric MPLS Topology Backdrop with Live Animated Network Packets -->
+    <svg class="login-noc-scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+            <linearGradient id="nocArcCyan" x1="0" y1="610" x2="1600" y2="610" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.12"/>
+                <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.92"/>
+                <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.12"/>
+            </linearGradient>
+            <linearGradient id="nocArcAmber" x1="0" y1="655" x2="1600" y2="655" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.10"/>
+                <stop offset="50%" stop-color="#fbbf24" stop-opacity="0.80"/>
+                <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.10"/>
+            </linearGradient>
+            <linearGradient id="nocHorizonFadeDark" x1="0" y1="792" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#0f2947" stop-opacity="0"/>
+                <stop offset="100%" stop-color="#061221" stop-opacity="0.45"/>
+            </linearGradient>
+            <linearGradient id="nocHorizonFadeLight" x1="0" y1="792" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#f8fafc" stop-opacity="0"/>
+                <stop offset="100%" stop-color="#e8f1fb" stop-opacity="0.45"/>
+            </linearGradient>
+            <filter id="packetGlowCyan" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="3.5" result="blur"/>
+                <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+            </filter>
+            <filter id="packetGlowAmber" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="3.5" result="blur"/>
+                <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+            </filter>
+
+            <!-- Fiber & MPLS LSP Motion Paths -->
+            <path id="mplsPathMainCyan" d="M-80 610 C 260 510, 510 310, 800 310 C 1090 310, 1340 510, 1680 610"/>
+            <path id="mplsPathReverseCyan" d="M1680 610 C 1340 510, 1090 310, 800 310 C 510 310, 260 510, -80 610"/>
+            <path id="mplsPathMainAmber" d="M-80 655 C 290 555, 530 370, 800 370 C 1070 370, 1310 555, 1680 655"/>
+            <path id="mplsPathUpperWave" d="M-40 270 C 310 210, 560 460, 800 460 C 1040 460, 1290 210, 1640 270"/>
+            <path id="mplsPathLeftMesh" d="M165 295 L315 415 L495 475"/>
+            <path id="mplsPathRightMesh" d="M1435 295 L1285 415 L1105 475"/>
+        </defs>
+
+        <!-- Slow Orbiting Core MPLS Rings -->
+        <g class="noc-ring-spin">
+            <circle cx="800" cy="430" r="340" stroke="rgba(56,189,248,0.14)" stroke-width="1.5" stroke-dasharray="8 8"/>
+        </g>
+        <g class="noc-ring-spin-reverse">
+            <circle cx="800" cy="430" r="470" stroke="rgba(56,189,248,0.10)" stroke-width="1.2" stroke-dasharray="14 10"/>
+        </g>
+        <circle cx="800" cy="430" r="620" stroke="rgba(245,158,11,0.09)" stroke-width="1.2" stroke-dasharray="4 10"/>
+
+        <!-- Fiber Trunk Curves -->
+        <use href="#mplsPathMainCyan" stroke="url(#nocArcCyan)" stroke-width="2.5" opacity="0.72"/>
+        <use href="#mplsPathMainAmber" stroke="url(#nocArcAmber)" stroke-width="2" stroke-dasharray="10 8" opacity="0.62"/>
+        <use href="#mplsPathUpperWave" stroke="rgba(56,189,248,0.22)" stroke-width="1.5"/>
+
+        <!-- Left Mesh Links & Nodes -->
+        <g opacity="0.9">
+            <line x1="165" y1="295" x2="315" y2="415" stroke="rgba(56,189,248,0.34)" stroke-width="1.4"/>
+            <line x1="315" y1="415" x2="215" y2="575" stroke="rgba(56,189,248,0.34)" stroke-width="1.4"/>
+            <line x1="315" y1="415" x2="495" y2="475" stroke="rgba(245,158,11,0.36)" stroke-width="1.4"/>
+            <circle cx="165" cy="295" r="5" fill="#38bdf8"/>
+            <circle cx="315" cy="415" r="7" fill="#fbbf24"/>
+            <circle cx="315" cy="415" r="16" stroke="#fbbf24" stroke-opacity="0.34" stroke-width="1.8" class="noc-node-pulse"/>
+            <circle cx="215" cy="575" r="5" fill="#38bdf8"/>
+            <circle cx="495" cy="475" r="6" fill="#4ade80"/>
+        </g>
+
+        <!-- Right Mesh Links & Nodes -->
+        <g opacity="0.9">
+            <line x1="1435" y1="295" x2="1285" y2="415" stroke="rgba(56,189,248,0.34)" stroke-width="1.4"/>
+            <line x1="1285" y1="415" x2="1385" y2="575" stroke="rgba(56,189,248,0.34)" stroke-width="1.4"/>
+            <line x1="1285" y1="415" x2="1105" y2="475" stroke="rgba(245,158,11,0.36)" stroke-width="1.4"/>
+            <circle cx="1435" cy="295" r="5" fill="#38bdf8"/>
+            <circle cx="1285" cy="415" r="7" fill="#38bdf8"/>
+            <circle cx="1285" cy="415" r="16" stroke="#38bdf8" stroke-opacity="0.34" stroke-width="1.8" class="noc-node-pulse noc-node-pulse-delay"/>
+            <circle cx="1385" cy="575" r="5" fill="#fbbf24"/>
+            <circle cx="1105" cy="475" r="6" fill="#4ade80"/>
+        </g>
+
+        <!-- Animated Network Packets Gliding Along Fiber Paths -->
+        <g class="noc-packets-layer">
+            <!-- Packet 1: Cyan forward MPLS frame -->
+            <circle r="5.5" fill="#38bdf8" filter="url(#packetGlowCyan)">
+                <animateMotion dur="5.8s" repeatCount="indefinite" begin="0s">
+                    <mpath href="#mplsPathMainCyan"/>
+                </animateMotion>
+            </circle>
+            <circle r="2.6" fill="#ffffff">
+                <animateMotion dur="5.8s" repeatCount="indefinite" begin="0s">
+                    <mpath href="#mplsPathMainCyan"/>
+                </animateMotion>
+            </circle>
+
+            <!-- Packet 2: Cyan staggered stream -->
+            <circle r="4.5" fill="#38bdf8" opacity="0.88" filter="url(#packetGlowCyan)">
+                <animateMotion dur="5.8s" repeatCount="indefinite" begin="-2.9s">
+                    <mpath href="#mplsPathMainCyan"/>
+                </animateMotion>
+            </circle>
+
+            <!-- Packet 3: Return path cyan ACK -->
+            <circle r="4.8" fill="#7dd3fc" filter="url(#packetGlowCyan)">
+                <animateMotion dur="6.6s" repeatCount="indefinite" begin="-1.2s">
+                    <mpath href="#mplsPathReverseCyan"/>
+                </animateMotion>
+            </circle>
+
+            <!-- Packet 4: Amber signal / telemetry packet -->
+            <circle r="5" fill="#fbbf24" filter="url(#packetGlowAmber)">
+                <animateMotion dur="7.2s" repeatCount="indefinite" begin="-0.8s">
+                    <mpath href="#mplsPathMainAmber"/>
+                </animateMotion>
+            </circle>
+            <circle r="2.2" fill="#fef3c7">
+                <animateMotion dur="7.2s" repeatCount="indefinite" begin="-0.8s">
+                    <mpath href="#mplsPathMainAmber"/>
+                </animateMotion>
+            </circle>
+
+            <!-- Packet 5: Upper wave cyan packet -->
+            <circle r="4" fill="#38bdf8" opacity="0.85" filter="url(#packetGlowCyan)">
+                <animateMotion dur="8.4s" repeatCount="indefinite" begin="-3.5s">
+                    <mpath href="#mplsPathUpperWave"/>
+                </animateMotion>
+            </circle>
+
+            <!-- Packet 6 & 7: Left & Right POP Mesh pulses -->
+            <circle r="4" fill="#4ade80">
+                <animateMotion dur="3.4s" repeatCount="indefinite" begin="0.3s">
+                    <mpath href="#mplsPathLeftMesh"/>
+                </animateMotion>
+            </circle>
+            <circle r="4" fill="#fbbf24">
+                <animateMotion dur="3.6s" repeatCount="indefinite" begin="1.1s">
+                    <mpath href="#mplsPathRightMesh"/>
+                </animateMotion>
+            </circle>
+        </g>
+
+        <!-- Perspective Rail Corridor Horizon -->
+        <path class="noc-horizon-fill" d="M0 792 L1600 792 L1600 900 L0 900 Z" fill="url(#nocHorizonFadeDark)"/>
+        <line x1="0" y1="792" x2="1600" y2="792" stroke="rgba(56,189,248,0.14)" stroke-width="1.2"/>
+        <path d="M520 900 L760 792 M1080 900 L840 792" stroke="rgba(245,158,11,0.22)" stroke-width="2.2"/>
+        <path d="M620 900 L775 792 M980 900 L825 792" stroke="rgba(56,189,248,0.18)" stroke-width="1.5"/>
+    </svg>
+
+    <!-- Top Minimal NOC Status Bar -->
+    <header class="login-noc-topbar">
+        <div class="login-noc-topbrand">
+            <span class="login-noc-topmark">
+                <img src="{% static 'img/mpls_noc_logo.png' %}" alt="RailTel Mark">
+            </span>
+            <span class="login-noc-brandtext">RAILTEL &middot; MPLS NOC INVENTORY SYSTEM</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <div class="login-noc-status-pill d-none d-sm-inline-flex">
+                <span class="noc-status-dot"></span>
+                <span>PostgreSQL 17 Primary &middot; AES-256 Backups Ready</span>
+            </div>
+            <button type="button"
+                    class="btn btn-sm rail-theme-toggle login-theme-toggle"
+                    id="themeToggleBtn"
+                    data-theme-toggle
+                    aria-label="Switch to Night Mode"
+                    aria-pressed="false"
+                    title="Toggle Day / Night Mode">
+                <i class="bi bi-moon-stars-fill" data-theme-icon></i>
+                <span data-theme-label>Night</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Centered Login Card -->
+    <main class="login-noc-stage">
+        <div class="card login-card login-card-noc rounded-4 overflow-hidden">
+            <div class="p-4 text-white text-center login-card-banner">
+                <div class="login-logo-pill mb-2">
+                    <img src="{% static 'img/mpls_noc_logo.png' %}"
+                         alt="MPLS NOC IMS Logo"
+                         height="44"
+                         style="height: 44px; width: auto; max-width: 96px; object-fit: contain; display: block;"
+                         class="login-brand-logo">
+                </div>
+                <h1 class="h4 fw-bold mb-1 text-white">MPLS NOC IMS</h1>
+                <p class="small mb-0 text-white-50">RailTel MPLS NOC Inventory Portal</p>
+            </div>
+
+            <div class="login-form-panel">
+                    {% if rate_limit_error %}
+                    <div class="alert alert-warning small d-flex align-items-start gap-2" role="alert">
+                        <i class="bi bi-shield-exclamation flex-shrink-0 mt-1"></i>
+                        <span>{{ rate_limit_error }}</span>
+                    </div>
+                    {% elif form.errors %}
+                    <div class="alert alert-danger small d-flex align-items-start gap-2" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1"></i>
+                        <span>Invalid username or password, or your account is inactive.</span>
+                    </div>
+                    {% endif %}
+
+                    <form method="post" novalidate id="loginForm">
+                        {% csrf_token %}
+                        {% if next %}
+                        <input type="hidden" name="next" value="{{ next }}">
+                        {% endif %}
+                        <div class="mb-3">
+                            <label for="{{ form.username.id_for_label }}" class="form-label fw-semibold small">Username</label>
+                            <div class="input-group login-input-group">
+                                <span class="input-group-text"><i class="bi bi-person-fill text-muted"></i></span>
+                                {{ form.username }}
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="{{ form.password.id_for_label }}" class="form-label fw-semibold small">Password</label>
+                            <div class="input-group login-input-group">
+                                <span class="input-group-text"><i class="bi bi-lock-fill text-muted"></i></span>
+                                {{ form.password }}
+                                <button class="btn btn-outline-secondary" type="button" id="togglePasswordBtn" aria-label="Show password" title="Show or hide password">
+                                    <i class="bi bi-eye" id="togglePasswordIcon"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-rail-primary w-100 py-2 fw-semibold shadow-sm login-submit-btn" id="loginSubmitBtn">
+                            <i class="bi bi-box-arrow-in-right me-1"></i> Sign In to System
+                        </button>
+                    </form>
+
+                    <div class="login-mini-badges mt-3 pt-3 border-top">
+                        <div class="login-mini-badge"><i class="bi bi-diagram-3" aria-hidden="true"></i>Territories<span>Live Stock %</span></div>
+                        <div class="login-mini-badge"><i class="bi bi-upc-scan" aria-hidden="true"></i>Serial Vault<span>PO &middot; Challan &middot; STR</span></div>
+                        <div class="login-mini-badge"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i>Excel Feeder<span>CSV &amp; XLSX</span></div>
+                    </div>
+            </div>
+            <div class="login-card-footer">
+                <i class="bi bi-shield-check" aria-hidden="true"></i>
+                <span>User accounts are provisioned exclusively by System Administrators.</span>
+            </div>
+        </div>
+    </main>
+
+    <footer class="login-noc-footer" role="contentinfo">
+        <span class="login-noc-caption">
+            Authorized Network Operations Access Only &middot; Activity &amp; IP Audit Enabled
+        </span>
+    </footer>
+</div>
+<script src="{% static 'vendor/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const THEME_KEY = 'mpls_ims_theme';
+    function syncThemeControls(theme) {
+        const isDark = theme === 'dark';
+        document.documentElement.setAttribute('data-bs-theme', isDark ? 'dark' : 'light');
+        document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+            const icon = btn.querySelector('[data-theme-icon]');
+            const label = btn.querySelector('[data-theme-label]');
+            if (icon) icon.className = isDark ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill';
+            if (label) label.textContent = isDark ? 'Day' : 'Night';
+            btn.setAttribute('aria-label', isDark ? 'Switch to Day Mode' : 'Switch to Night Mode');
+            btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+        });
+    }
+    syncThemeControls(document.documentElement.getAttribute('data-bs-theme') || 'light');
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const current = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light';
+            const next = current === 'dark' ? 'light' : 'dark';
+            try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+            syncThemeControls(next);
+        });
+    });
+
+    window.addEventListener('storage', function (e) {
+        if (e.key === THEME_KEY && (e.newValue === 'dark' || e.newValue === 'light')) {
+            syncThemeControls(e.newValue);
+        }
+    });
+
+    const userInput = document.getElementById('{{ form.username.id_for_label }}');
+    const pwdInput = document.getElementById('{{ form.password.id_for_label }}');
+    const toggleBtn = document.getElementById('togglePasswordBtn');
+    const toggleIcon = document.getElementById('togglePasswordIcon');
+    if (pwdInput && toggleBtn && toggleIcon) {
+        toggleBtn.addEventListener('click', function () {
+            const isHidden = pwdInput.type === 'password';
+            pwdInput.type = isHidden ? 'text' : 'password';
+            toggleIcon.className = isHidden ? 'bi bi-eye-slash' : 'bi bi-eye';
+            toggleBtn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+        });
+    }
+    const loginForm = document.getElementById('loginForm');
+    const loginBtn = document.getElementById('loginSubmitBtn');
+    if (loginForm && loginBtn) {
+        loginBtn.dataset.originalHtml = loginBtn.innerHTML;
+        [userInput, pwdInput].forEach(function (inp) {
+            if (inp) {
+                inp.addEventListener('input', function () {
+                    inp.classList.remove('is-invalid');
+                });
+            }
+        });
+        window.addEventListener('pageshow', function () {
+            loginBtn.disabled = false;
+            if (loginBtn.dataset.originalHtml) {
+                loginBtn.innerHTML = loginBtn.dataset.originalHtml;
+            }
+        });
+        loginForm.addEventListener('submit', function (e) {
+            let firstMissing = null;
+            [userInput, pwdInput].forEach(function (inp) {
+                if (inp && !inp.value.trim()) {
+                    inp.classList.add('is-invalid');
+                    if (!firstMissing) firstMissing = inp;
+                }
+            });
+            if (firstMissing) {
+                e.preventDefault();
+                firstMissing.focus();
+                return;
+            }
+            loginBtn.disabled = true;
+            loginBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Signing In...';
+        });
+    }
+});
+</script>
+</body>
+</html>

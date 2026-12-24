@@ -1,0 +1,545 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}Inventory &amp; Categories{% endblock %}
+{% block page_title %}Inventory &amp; Category Management{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Unified catalog, category classification, stock levels, and movement actions across territories</p>{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#quickCategoryModal">
+    <i class="bi bi-tags-fill me-1"></i> Quick Add Category
+</button>
+<a href="{% url 'imports_exports:export_excel' 'inventory_master' %}?{{ request.GET.urlencode }}" class="btn btn-outline-success btn-sm">
+    <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
+</a>
+<a href="{% url 'inventory:item_create' %}{% if filters.category %}?category={{ filters.category }}{% elif filters.division %}?division={{ filters.division }}{% endif %}" class="btn btn-rail-primary btn-sm">
+    <i class="bi bi-plus-lg me-1"></i> Add Inventory
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<!-- Workspace KPI Summary Strip -->
+<div class="row g-3 mb-3 tabular-nums">
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'inventory:item_list' %}?tab=items" class="kpi-card-link">
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Catalog Items</div>
+                        <div class="kpi-value">{{ workspace_kpis.total_items }}</div>
+                    </div>
+                    <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-boxes"></i></span>
+                </div>
+                <div class="small text-muted">View all master records</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'inventory:item_list' %}?tab=categories" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#0284c7;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Categories</div>
+                        <div class="kpi-value text-info-emphasis">{{ workspace_kpis.active_categories }} <span class="fs-6 fw-normal text-muted">/ {{ workspace_kpis.total_categories }}</span></div>
+                    </div>
+                    <span class="kpi-icon bg-info-subtle text-info-emphasis"><i class="bi bi-tags-fill"></i></span>
+                </div>
+                <div class="small text-muted">Browse equipment groups</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'inventory:item_list' %}?tab=items" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#0f2439;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Total Stock</div>
+                        <div class="kpi-value">{{ workspace_kpis.total_qty }}</div>
+                    </div>
+                    <span class="kpi-icon bg-secondary-subtle text-dark"><i class="bi bi-stack"></i></span>
+                </div>
+                <div class="small text-muted">Active units across stores</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'inventory:item_list' %}?tab=items&has_available=1" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#15803d;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Available</div>
+                        <div class="kpi-value text-success">{{ workspace_kpis.avail_qty }}</div>
+                    </div>
+                    <span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-check2-circle"></i></span>
+                </div>
+                <div class="small text-muted">Ready to issue</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'inventory:item_list' %}?tab=items&has_issued=1" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#1d4ed8;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Issued</div>
+                        <div class="kpi-value text-primary">{{ workspace_kpis.issued_qty }}</div>
+                    </div>
+                    <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-box-arrow-up-right"></i></span>
+                </div>
+                <div class="small text-muted">Deployed in field</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="kpi-card" style="border-left-color:#dc2626;">
+            <div class="kpi-top">
+                <div>
+                    <div class="kpi-label">Faulty / Low</div>
+                    <div class="kpi-value text-danger">{{ workspace_kpis.faulty_repair_qty }} <span class="fs-6 fw-normal text-warning-emphasis">/ {{ workspace_kpis.low_stock_total }}</span></div>
+                </div>
+                <span class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-exclamation-octagon"></i></span>
+            </div>
+            <div class="small text-muted d-flex gap-2">
+                <a href="{% url 'inventory:item_list' %}?tab=items&faulty_repair=1" class="text-danger text-decoration-none">Faulty/Repair</a>
+                <span>&middot;</span>
+                <a href="{% url 'inventory:item_list' %}?tab=items&low_stock=1" class="text-decoration-none">Low stock</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Unified Inventory / Category / Ledger Workspace -->
+<div class="rail-card overflow-hidden">
+    <div class="rail-card-header flex-wrap bg-white">
+        <ul class="nav nav-pills rail-workspace-tabs gap-2" id="inventoryWorkspaceTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link {% if active_tab != 'categories' %}active{% endif %}"
+                        id="tabItemsBtn"
+                        data-bs-toggle="tab"
+                        data-bs-target="#tabPaneItems"
+                        data-tab-key="items"
+                        type="button" role="tab">
+                    <i class="bi bi-boxes me-1"></i> Inventory Items
+                    <span class="badge rounded-pill ms-1 {% if active_tab != 'categories' %}bg-white text-dark{% else %}bg-secondary-subtle text-dark{% endif %}">{{ page_obj.paginator.count }}</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link {% if active_tab == 'categories' %}active{% endif %}"
+                        id="tabCategoriesBtn"
+                        data-bs-toggle="tab"
+                        data-bs-target="#tabPaneCategories"
+                        data-tab-key="categories"
+                        type="button" role="tab">
+                    <i class="bi bi-tags-fill me-1"></i> Categories
+                    <span class="badge rounded-pill ms-1 {% if active_tab == 'categories' %}bg-white text-dark{% else %}bg-secondary-subtle text-dark{% endif %}">{{ cat_page_obj.paginator.count }}</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <a class="nav-link" href="{% url 'inventory:ledger_list' %}">
+                    <i class="bi bi-journal-check me-1"></i> Stock Ledger
+                </a>
+            </li>
+        </ul>
+
+        <div class="small text-muted d-none d-md-flex align-items-center gap-2">
+            <i class="bi bi-lightbulb"></i>
+            <span>Click any Category pill below to filter items instantly</span>
+        </div>
+    </div>
+
+    <div class="tab-content">
+        <!-- TAB 1: INVENTORY ITEMS -->
+        <div class="tab-pane fade {% if active_tab != 'categories' %}show active{% endif %}" id="tabPaneItems" role="tabpanel">
+            <div class="p-3 border-bottom bg-light-subtle">
+                <!-- Quick Status Filter Bar -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <div class="d-flex flex-wrap align-items-center gap-1 rail-quick-pills">
+                        <span class="small fw-semibold text-muted me-1"><i class="bi bi-lightning-charge me-1"></i>Quick View:</span>
+                        <a href="{% url 'inventory:item_list' %}?tab=items"
+                           class="btn btn-xs rail-chip {% if not filters.status and not filters.low_stock and not filters.faulty_repair and not filters.has_available and not filters.has_issued %}active{% endif %}">All Items</a>
+                        <a href="{% url 'inventory:item_list' %}?tab=items&has_available=1"
+                           class="btn btn-xs rail-chip {% if filters.has_available == '1' %}active{% endif %}">Available</a>
+                        <a href="{% url 'inventory:item_list' %}?tab=items&low_stock=1"
+                           class="btn btn-xs rail-chip {% if filters.low_stock == '1' %}active{% endif %}">Low Stock ({{ workspace_kpis.low_stock_total }})</a>
+                        <a href="{% url 'inventory:item_list' %}?tab=items&has_issued=1"
+                           class="btn btn-xs rail-chip {% if filters.has_issued == '1' %}active{% endif %}">Issued</a>
+                        <a href="{% url 'inventory:item_list' %}?tab=items&faulty_repair=1"
+                           class="btn btn-xs rail-chip {% if filters.faulty_repair == '1' %}active{% endif %}">Faulty / Repair</a>
+                        <a href="{% url 'inventory:item_list' %}?tab=items&status=OUT_OF_STOCK"
+                           class="btn btn-xs rail-chip {% if filters.status == 'OUT_OF_STOCK' %}active{% endif %}">Out of Stock</a>
+                    </div>
+                    <button class="btn btn-outline-secondary btn-xs" type="button" data-bs-toggle="collapse" data-bs-target="#advancedInventoryFilters" aria-expanded="{% if has_advanced_filters %}true{% else %}false{% endif %}">
+                        <i class="bi bi-sliders me-1"></i> More Filters
+                    </button>
+                </div>
+
+                {% if category_chips %}
+                <div class="d-flex flex-wrap align-items-center gap-1 mb-3">
+                    <span class="small fw-semibold text-muted me-1"><i class="bi bi-tags me-1"></i>Category:</span>
+                    <a href="{% url 'inventory:item_list' %}?tab=items{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.division %}&division={{ filters.division }}{% endif %}{% if filters.city %}&city={{ filters.city }}{% endif %}"
+                       class="btn btn-xs rail-chip {% if not filters.category %}active{% endif %}">
+                        All Categories
+                    </a>
+                    {% for chip in category_chips %}
+                    <a href="{% url 'inventory:item_list' %}?tab=items&category={{ chip.pk }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.division %}&division={{ filters.division }}{% endif %}{% if filters.city %}&city={{ filters.city }}{% endif %}"
+                       class="btn btn-xs rail-chip {% if filters.category == chip.pk|stringformat:'s' %}active{% endif %}">
+                        {{ chip.name }} <span class="opacity-75">({{ chip.item_count }})</span>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <form method="get" action="{% url 'inventory:item_list' %}" class="row g-2 align-items-end">
+                    <input type="hidden" name="tab" value="items">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold mb-1">Search Inventory</label>
+                        <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="ID, Item Name, Serial, Part No, Vendor, PO...">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Territory</label>
+                        <select name="division" class="form-select form-select-sm">
+                            <option value="">All Territories</option>
+                            {% for d in divisions %}<option value="{{ d.pk }}" {% if filters.division == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.division_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Category</label>
+                        <select name="category" class="form-select form-select-sm">
+                            <option value="">All Categories</option>
+                            {% for c in filter_categories %}<option value="{{ c.pk }}" {% if filters.category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex gap-2">
+                        <button type="submit" class="btn btn-rail-primary btn-sm flex-grow-1"><i class="bi bi-funnel me-1"></i> Filter</button>
+                        <a href="{% url 'inventory:item_list' %}?tab=items" class="btn btn-outline-secondary btn-sm">Reset</a>
+                    </div>
+
+                    <div class="col-12 collapse {% if has_advanced_filters %}show{% endif %}" id="advancedInventoryFilters">
+                        <div class="row g-2 pt-2 mt-1 border-top">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1">City</label>
+                                <select name="city" class="form-select form-select-sm">
+                                    <option value="">All Cities</option>
+                                    {% for c in cities %}<option value="{{ c.pk }}" {% if filters.city == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Item Type</label>
+                                <select name="item_type" class="form-select form-select-sm">
+                                    <option value="">All Types</option>
+                                    {% for val, label in item_types %}<option value="{{ val }}" {% if filters.item_type == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Status</label>
+                                <select name="status" class="form-select form-select-sm">
+                                    <option value="">All Statuses</option>
+                                    {% for val, label in status_choices %}<option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-3 d-flex align-items-end pb-1">
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" name="low_stock" value="1" id="lowStockFilter" {% if filters.low_stock == '1' %}checked{% endif %}>
+                                    <label class="form-check-label small fw-semibold text-danger" for="lowStockFilter">Low Stock Only</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2">
+                        <div class="small text-muted tabular-nums">
+                            Filtered Totals &mdash; Total: <strong>{{ totals.total_qty }}</strong> |
+                            Available: <strong class="text-success">{{ totals.avail_qty }}</strong> |
+                            Issued: <strong class="text-primary">{{ totals.issued_qty }}</strong> |
+                            Faulty/Repair: <strong class="text-danger">{{ totals.faulty_qty }} / {{ totals.repair_qty }}</strong>
+                        </div>
+                        {% if selected_category_obj %}
+                        <a href="{% url 'inventory:category_detail' selected_category_obj.pk %}" class="btn btn-outline-info btn-sm">Category Details</a>
+                        {% endif %}
+                    </div>
+                </form>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover rail-table mb-0 tabular-nums">
+                    <thead>
+                        <tr>
+                            <th><a href="?{% for k,v in request.GET.items %}{% if k != 'sort' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}sort={% if filters.sort == 'item_name' %}-item_name{% else %}item_name{% endif %}" class="text-decoration-none text-dark">Item &amp; Serials</a></th>
+                            <th>Category</th>
+                            <th>Territory &amp; Location</th>
+                            <th><a href="?{% for k,v in request.GET.items %}{% if k != 'sort' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}sort={% if filters.sort == '-available_quantity' %}available_quantity{% else %}-available_quantity{% endif %}" class="text-decoration-none text-dark">Stock Health</a></th>
+                            <th class="text-end">In Use / Faulty</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in page_obj %}
+                        <tr class="{% if item.is_low_stock %}table-warning{% endif %}">
+                            <td>
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    <a href="{% url 'inventory:item_detail' item.pk %}" class="fw-bold text-decoration-none">{{ item.inventory_id }}</a>
+                                    <button type="button" class="btn btn-light btn-xs border btn-copy-inline" data-copy="{{ item.inventory_id }}" title="Copy {{ item.inventory_id }}"><i class="bi bi-clipboard"></i></button>
+                                </div>
+                                <a href="{% url 'inventory:item_detail' item.pk %}" class="fw-semibold text-dark text-decoration-none d-block">{{ item.item_name }}</a>
+                                <div class="small text-muted">
+                                    {% if item.master_serial_number %}<span class="me-2">Master: <strong>{{ item.master_serial_number }}</strong></span>{% endif %}
+                                    {% if item.device_serial_number %}<span class="me-2">Dev SN: <strong>{{ item.device_serial_number }}</strong></span>{% endif %}
+                                    {% if item.serial_number %}<span class="me-2">SN: <strong>{{ item.serial_number }}</strong></span>{% endif %}
+                                    {% if item.device_serials_count %}<span class="badge bg-secondary-subtle text-secondary border me-1">{{ item.device_serials_count }} Serials</span>{% endif %}
+                                    {% if user.is_admin_role and item.item_type == 'SERIALIZED' and item.has_device_serials and item.device_serials_count < item.expected_serial_count %}
+                                    <a href="{% url 'inventory:item_serial_entry' item.pk %}" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-decoration-none me-1">Add Serials ({{ item.device_serials_count }}/{{ item.expected_serial_count }})</a>
+                                    {% endif %}
+                                    {% if item.part_number %}<span>Part: {{ item.part_number }}</span>{% endif %}
+                                </div>
+                            </td>
+                            <td>
+                                <a href="{% url 'inventory:item_list' %}?tab=items&category={{ item.category.pk }}" class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-decoration-none mb-1">
+                                    {{ item.category.name }}
+                                </a>
+                                <div><span class="badge bg-light text-dark border small">{{ item.get_item_type_display }}</span></div>
+                            </td>
+                            <td>
+                                <div class="small fw-semibold">
+                                    <a href="{% url 'divisions:division_detail' item.division.pk %}" class="text-decoration-none">{{ item.division.division_name }}</a>
+                                </div>
+                                <div class="small text-muted">
+                                    {{ item.department.department_name }}{% if item.division.city %} &middot; {{ item.division.city.name }}{% endif %}
+                                </div>
+                                <div class="small text-muted">
+                                    {% if item.storage_location %}{{ item.storage_location.name }}{% elif item.station_location %}{{ item.station_location }}{% elif item.railway_line %}{{ item.railway_line.line_name }}{% else %}—{% endif %}
+                                </div>
+                            </td>
+                            <td style="min-width: 170px;">
+                                <div class="d-flex justify-content-between align-items-baseline small mb-1">
+                                    <span><strong class="{% if item.is_low_stock %}text-danger{% else %}text-success{% endif %}">{{ item.available_quantity }}</strong> / {{ item.total_quantity }} <span class="text-muted">{{ item.unit_of_measurement }}</span></span>
+                                    <span class="stock-pct-badge stock-pct-{{ item.stock_availability_color }}">
+                                        <span class="stock-pct-dot"></span>
+                                        {{ item.stock_availability_color|title }} &ndash; {{ item.stock_availability_pct }}%
+                                    </span>
+                                </div>
+                                <div class="stock-progress">
+                                    <div class="stock-progress-bar stock-progress-{{ item.stock_availability_color }}" style="width: {{ item.stock_availability_pct }}%;"></div>
+                                </div>
+                            </td>
+                            <td class="text-end small">
+                                <div class="{% if item.issued_quantity > 0 %}text-primary fw-semibold{% else %}text-muted{% endif %}">Issued: {{ item.issued_quantity }}</div>
+                                <div class="{% if item.faulty_quantity > 0 or item.under_repair_quantity > 0 %}text-danger fw-semibold{% else %}text-muted{% endif %}">Faulty/Rep: {{ item.faulty_quantity }} / {{ item.under_repair_quantity }}</div>
+                            </td>
+                            <td>
+                                {% status_badge item.inventory_status %}
+                                {% if item.is_low_stock %}<div class="small text-danger fw-semibold mt-1"><i class="bi bi-exclamation-triangle"></i> {{ item.low_stock_rule_display }}</div>{% endif %}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                {% if user.is_admin_role and item.available_quantity > 0 and item.inventory_status != 'SCRAPPED' %}
+                                <a href="{% url 'outgoing:issue_create' %}?item={{ item.pk }}" class="btn btn-outline-warning btn-sm fw-semibold" title="Issue Stock"><i class="bi bi-box-arrow-up-right me-1"></i>Issue</a>
+                                {% endif %}
+                                <a href="{% url 'inventory:item_detail' item.pk %}" class="btn btn-outline-primary btn-sm" title="View Details"><i class="bi bi-eye"></i></a>
+                                {% if user.is_admin_role %}
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="More Actions"></button>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                                        <li><a class="dropdown-item" href="{% url 'inward:receipt_create' %}?item={{ item.pk }}"><i class="bi bi-box-arrow-in-down me-2 text-success"></i>Record Inward</a></li>
+                                        {% if item.total_quantity > 1 or item.has_device_serials %}
+                                        <li><a class="dropdown-item" href="{% url 'inventory:item_serial_entry' item.pk %}"><i class="bi bi-upc-scan me-2 text-primary"></i>Manage Serials</a></li>
+                                        {% endif %}
+                                        <li><a class="dropdown-item" href="{% url 'inventory:item_edit' item.pk %}"><i class="bi bi-pencil me-2"></i>Edit Item</a></li>
+                                    </ul>
+                                </div>
+                                {% url 'inventory:item_delete' item.pk as del_url %}
+                                {% include 'includes/delete_button.html' with action_url=del_url entity_name='inventory item' item_label=item.inventory_id extra_note='Items with linked transactions must have those transactions deleted first.' next_url=request.get_full_path %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-center py-4 text-muted">
+                                No inventory items match the selected filters.
+                                {% if user.is_admin_role %}
+                                <div class="mt-2"><a href="{% url 'inventory:item_create' %}{% if filters.category %}?category={{ filters.category }}{% endif %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Add Inventory Item</a></div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="p-3 border-top">
+                {% include 'includes/pagination.html' %}
+            </div>
+        </div>
+
+        <!-- TAB 2: CATEGORIES -->
+        <div class="tab-pane fade {% if active_tab == 'categories' %}show active{% endif %}" id="tabPaneCategories" role="tabpanel">
+            <div class="p-3 border-bottom bg-light-subtle">
+                <form method="get" action="{% url 'inventory:item_list' %}" class="row g-2 align-items-end">
+                    <input type="hidden" name="tab" value="categories">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold mb-1">Search Categories</label>
+                        <input type="text" name="cat_q" value="{{ cat_q }}" class="form-control form-control-sm" placeholder="Category name, code, description...">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Status</label>
+                        <select name="is_active" class="form-select form-select-sm">
+                            <option value="">All</option>
+                            <option value="1" {% if is_active == '1' %}selected{% endif %}>Active</option>
+                            <option value="0" {% if is_active == '0' %}selected{% endif %}>Inactive</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 d-flex gap-2 justify-content-end">
+                        <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-funnel me-1"></i> Filter Categories</button>
+                        <a href="{% url 'inventory:item_list' %}?tab=categories" class="btn btn-outline-secondary btn-sm">Reset</a>
+                    </div>
+                </form>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover rail-table mb-0 tabular-nums">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Category Name</th>
+                            <th>Description</th>
+                            <th class="text-end">Items</th>
+                            <th class="text-end">Total Qty</th>
+                            <th class="text-end">Available</th>
+                            <th class="text-end">Issued</th>
+                            <th class="text-end">Faulty</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cat in categories %}
+                        <tr>
+                            <td><span class="badge bg-dark-subtle text-dark">{{ cat.code }}</span></td>
+                            <td><a href="{% url 'inventory:category_detail' cat.pk %}" class="fw-semibold text-decoration-none">{{ cat.name }}</a></td>
+                            <td class="small text-muted">{{ cat.description|default:"—" }}</td>
+                            <td class="text-end">
+                                <a href="{% url 'inventory:item_list' %}?tab=items&category={{ cat.pk }}"
+                                   class="badge bg-primary-subtle text-primary border border-primary-subtle text-decoration-none"
+                                   title="Browse items in {{ cat.name }}">
+                                    {{ cat.item_count }} item{{ cat.item_count|pluralize }}
+                                </a>
+                            </td>
+                            <td class="text-end fw-bold">{{ cat.total_qty }}</td>
+                            <td class="text-end text-success fw-semibold">{{ cat.avail_qty }}</td>
+                            <td class="text-end text-primary">{{ cat.issued_qty }}</td>
+                            <td class="text-end text-danger">{{ cat.faulty_qty }}</td>
+                            <td>{% if cat.is_active %}<span class="badge bg-success-subtle text-success">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Inactive</span>{% endif %}</td>
+                            <td class="text-end text-nowrap">
+                                <a href="{% url 'inventory:category_detail' cat.pk %}" class="btn btn-outline-primary btn-sm" title="View Category Details"><i class="bi bi-eye"></i></a>
+                                {% if user.is_admin_role %}
+                                <a href="{% url 'inventory:item_create' %}?category={{ cat.pk }}" class="btn btn-outline-success btn-sm" title="Add Item in {{ cat.name }}"><i class="bi bi-plus-lg"></i> Item</a>
+                                <a href="{% url 'inventory:category_edit' cat.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit Category"><i class="bi bi-pencil"></i></a>
+                                {% url 'inventory:category_delete' cat.pk as cat_del_url %}
+                                {% include 'includes/delete_button.html' with action_url=cat_del_url entity_name='category' item_label=cat.name extra_note='Only categories with no linked inventory can be deleted.' next_url=request.get_full_path %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="10" class="text-center py-4 text-muted">
+                                No categories match your filter.
+                                {% if user.is_admin_role %}
+                                <div class="mt-2"><button type="button" class="btn btn-rail-primary btn-sm" data-bs-toggle="modal" data-bs-target="#quickCategoryModal"><i class="bi bi-plus-lg me-1"></i> Add Category</button></div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if cat_page_obj.paginator.count > 0 %}
+            <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="small text-muted">
+                    Showing <strong>{{ cat_page_obj.start_index }}</strong> to <strong>{{ cat_page_obj.end_index }}</strong> of <strong>{{ cat_page_obj.paginator.count }}</strong> categories
+                </div>
+                {% if cat_page_obj.has_other_pages %}
+                <ul class="pagination pagination-sm mb-0">
+                    {% if cat_page_obj.has_previous %}
+                    <li class="page-item"><a class="page-link" href="?tab=categories&cat_page={{ cat_page_obj.previous_page_number }}{% if cat_q %}&cat_q={{ cat_q|urlencode }}{% endif %}{% if is_active %}&is_active={{ is_active }}{% endif %}">&laquo; Prev</a></li>
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">&laquo; Prev</span></li>
+                    {% endif %}
+                    {% get_elided_page_range cat_page_obj as cat_page_numbers %}
+                    {% for num in cat_page_numbers %}
+                        {% if num == cat_page_obj.paginator.ELLIPSIS %}
+                        <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+                        {% else %}
+                        <li class="page-item {% if num == cat_page_obj.number %}active{% endif %}"><a class="page-link" href="?tab=categories&cat_page={{ num }}{% if cat_q %}&cat_q={{ cat_q|urlencode }}{% endif %}{% if is_active %}&is_active={{ is_active }}{% endif %}">{{ num }}</a></li>
+                        {% endif %}
+                    {% endfor %}
+                    {% if cat_page_obj.has_next %}
+                    <li class="page-item"><a class="page-link" href="?tab=categories&cat_page={{ cat_page_obj.next_page_number }}{% if cat_q %}&cat_q={{ cat_q|urlencode }}{% endif %}{% if is_active %}&is_active={{ is_active }}{% endif %}">Next &raquo;</a></li>
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">Next &raquo;</span></li>
+                    {% endif %}
+                </ul>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if user.is_admin_role %}
+<!-- Quick Add Category Modal -->
+<div class="modal fade" id="quickCategoryModal" tabindex="-1" aria-labelledby="quickCategoryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" action="{% url 'inventory:category_create' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'inventory:item_list' %}?tab=categories">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title fw-bold" id="quickCategoryModalLabel"><i class="bi bi-tags-fill text-primary me-2"></i>Add Equipment Category</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold" for="quickCatName">Category Name <span class="text-danger">*</span></label>
+                            <input type="text" name="name" id="quickCatName" class="form-control" required placeholder="e.g. MPLS Core Routers">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold" for="quickCatCode">Code <span class="text-danger">*</span></label>
+                            <input type="text" name="code" id="quickCatCode" class="form-control" required placeholder="e.g. MPLS">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold" for="quickCatDesc">Description</label>
+                            <textarea name="description" id="quickCatDesc" class="form-control" rows="2" placeholder="Optional summary of items grouped under this category..."></textarea>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input type="checkbox" name="is_active" id="quickCatActive" class="form-check-input" checked>
+                                <label class="form-check-label fw-semibold" for="quickCatActive">Active</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-check-lg me-1"></i> Save Category</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('#inventoryWorkspaceTabs [data-tab-key]').forEach(function (btn) {
+        btn.addEventListener('shown.bs.tab', function () {
+            const key = btn.getAttribute('data-tab-key');
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', key);
+            window.history.replaceState({}, '', url.toString());
+        });
+    });
+});
+</script>
+{% endblock %}

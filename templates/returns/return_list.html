@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}Returned & Faulty Inventory{% endblock %}
+{% block page_title %}Returned &amp; Faulty Inventory{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Inspect returned stock, isolate faulty items, manage repairs, or condemn/scrap</p>{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'imports_exports:export_excel' 'faulty' %}?{{ request.GET.urlencode }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> Export Faulty</a>
+<a href="{% url 'imports_exports:export_excel' 'returned' %}?{{ request.GET.urlencode }}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> Export Returned</a>
+<a href="{% url 'returns:return_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-arrow-return-left me-1"></i> Record Return / Faulty</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+        <span class="small fw-semibold text-muted me-1"><i class="bi bi-lightning-charge me-1"></i>Quick View:</span>
+        <a href="{% url 'returns:return_list' %}" class="btn btn-xs rail-chip {% if not filters.repair_status and not filters.faulty_only and not filters.bucket %}active{% endif %}">All Returns</a>
+        <a href="{% url 'returns:return_list' %}?bucket=FAULTY" class="btn btn-xs rail-chip {% if filters.bucket == 'FAULTY' %}active{% endif %}">Isolated Faulty</a>
+        <a href="{% url 'returns:return_list' %}?bucket=UNDER_REPAIR" class="btn btn-xs rail-chip {% if filters.bucket == 'UNDER_REPAIR' %}active{% endif %}">Under Repair (Workshop / Vendor)</a>
+        <a href="{% url 'returns:return_list' %}?faulty_only=1" class="btn btn-xs rail-chip {% if filters.faulty_only == '1' %}active{% endif %}">Active Faulty / Repair Queue</a>
+        <a href="{% url 'returns:return_list' %}?repair_status=PENDING_INSPECTION" class="btn btn-xs rail-chip {% if filters.repair_status == 'PENDING_INSPECTION' %}active{% endif %}">Pending Inspection</a>
+        <a href="{% url 'returns:return_list' %}?repair_status=REPAIR_COMPLETED" class="btn btn-xs rail-chip {% if filters.repair_status == 'REPAIR_COMPLETED' %}active{% endif %}">Repair Completed</a>
+        <a href="{% url 'returns:return_list' %}?repair_status=READY_FOR_REUSE" class="btn btn-xs rail-chip {% if filters.repair_status == 'READY_FOR_REUSE' %}active{% endif %}">Ready for Reuse</a>
+        <a href="{% url 'returns:return_list' %}?repair_status=SCRAPPED" class="btn btn-xs rail-chip {% if filters.repair_status == 'SCRAPPED' %}active{% endif %}">Scrapped</a>
+    </div>
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Search</label>
+            <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Tx ID, Inv ID, Serial, Returned By, Fault...">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Territory</label>
+            <select name="division" class="form-select form-select-sm">
+                <option value="">All Territories</option>
+                {% for d in divisions %}<option value="{{ d.pk }}" {% if filters.division == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.division_name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Category</label>
+            <select name="category" class="form-select form-select-sm">
+                <option value="">All Categories</option>
+                {% for c in categories %}<option value="{{ c.pk }}" {% if filters.category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Return Reason</label>
+            <select name="reason" class="form-select form-select-sm">
+                <option value="">All Reasons</option>
+                {% for val, label in reason_choices %}<option value="{{ val }}" {% if filters.reason == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Repair Status</label>
+            <select name="repair_status" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                {% for val, label in repair_status_choices %}<option value="{{ val }}" {% if filters.repair_status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">From Date</label>
+            <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-12 d-flex justify-content-between align-items-center mt-2">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="faulty_only" value="1" id="faultyCheck" {% if filters.faulty_only == '1' %}checked{% endif %}>
+                <label class="form-check-label small fw-semibold text-danger" for="faultyCheck">Show Active Faulty / Repair Queue Only</label>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-funnel me-1"></i> Filter</button>
+                <a href="{% url 'returns:return_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </div>
+    </form>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top small text-muted tabular-nums">
+        <div>
+            Filtered Totals &mdash; Records: <strong>{{ totals.total_records }}</strong> | Total Units: <strong class="text-primary">{{ totals.total_qty }}</strong>
+        </div>
+        {% if filters.bucket == 'UNDER_REPAIR' %}
+        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Includes Under Repair + Sent to Vendor</span>
+        {% elif filters.bucket == 'FAULTY' %}
+        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Includes Faulty (Confirmed) + Beyond Repair</span>
+        {% endif %}
+    </div>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Tx ID</th>
+                    <th>Inventory Item</th>
+                    <th>Returned By</th>
+                    <th>Reason &amp; Fault</th>
+                    <th>Territory / Line</th>
+                    <th class="text-end">Qty</th>
+                    <th>Return Date</th>
+                    <th>Repair Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in page_obj %}
+                <tr>
+                    <td><a href="{% url 'returns:return_detail' r.pk %}" class="fw-bold text-decoration-none">{{ r.transaction_id }}</a></td>
+                    <td>
+                        <a href="{% url 'inventory:item_detail' r.inventory_item.pk %}" class="fw-semibold text-decoration-none">{{ r.inventory_item.inventory_id }}</a>
+                        <div class="small">{{ r.inventory_item.item_name }}</div>
+                        {% if r.serial_number %}<div class="small text-muted">SN: {{ r.serial_number }}</div>{% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ r.returned_by_name }}</div>
+                        <div class="small text-muted">{{ r.employee_id|default:"—" }}</div>
+                    </td>
+                    <td class="small">
+                        <div class="fw-semibold {% if r.is_faulty_reason %}text-danger{% endif %}">{{ r.get_reason_for_return_display }}</div>
+                        <div class="text-muted">{{ r.fault_description|truncatechars:48|default:"—" }}</div>
+                    </td>
+                    <td class="small">{{ r.division.division_code }} / {{ r.railway_line.line_name|default:r.station_location|default:"Store" }}</td>
+                    <td class="text-end fw-bold">{{ r.returned_quantity }}</td>
+                    <td class="small">{{ r.return_date }}</td>
+                    <td>{% status_badge r.repair_status %}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'returns:return_detail' r.pk %}" class="btn btn-outline-primary btn-sm" title="View Return"><i class="bi bi-eye"></i></a>
+                        {% if user.is_admin_role %}
+                        <a href="{% url 'returns:return_edit' r.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit Return"><i class="bi bi-pencil"></i></a>
+                        {% url 'returns:return_delete' r.pk as del_url %}
+                        {% include 'includes/delete_button.html' with action_url=del_url entity_name='return record' item_label=r.transaction_id extra_note='Stock buckets and linked outgoing return quantities will be restored.' next_url=request.get_full_path %}
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="text-center py-4 text-muted">
+                        No return or faulty records match the selected filters.
+                        <div class="mt-2 d-flex justify-content-center gap-2">
+                            {% if filters.q or filters.division or filters.category or filters.reason or filters.repair_status or filters.bucket or filters.faulty_only or filters.start_date %}
+                            <a href="{% url 'returns:return_list' %}" class="btn btn-outline-secondary btn-sm">Clear Filters</a>
+                            {% endif %}
+                            {% if user.is_admin_role %}
+                            <a href="{% url 'returns:return_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-arrow-return-left me-1"></i> Record Return / Faulty</a>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="p-3 border-top">{% include 'includes/pagination.html' %}</div>
+</div>
+{% endblock %}

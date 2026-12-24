@@ -1,0 +1,173 @@
+{% extends 'base.html' %}
+{% block title %}Reports & Analytics{% endblock %}
+{% block page_title %}Reports &amp; Analytics{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Generate operational railway inventory reports and manage Viewer report access</p>{% endblock %}
+
+{% block content %}
+{% if user.is_admin_role %}
+<div class="rail-card p-4 mb-4">
+    <h2 class="h6 fw-bold border-bottom pb-2 mb-3"><i class="bi bi-file-earmark-bar-graph-fill text-primary me-2"></i>Generate Report (Admin Only)</h2>
+    <form method="post" action="{% url 'reports:report_generate' %}">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Report Type <span class="text-danger">*</span></label>
+                <select name="report_type" class="form-select form-select-sm" required>
+                    {% for val, label in report_types %}
+                    <option value="{{ val }}">{{ forloop.counter }}. {{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Custom Saved Title (optional)</label>
+                <input type="text" name="custom_title" class="form-control form-control-sm" placeholder="e.g. Monthly S&T Stock Audit">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Start Date</label>
+                <input type="date" name="start_date" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">End Date</label>
+                <input type="date" name="end_date" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold" for="repDivision">Territory</label>
+                <select name="division" id="repDivision" class="form-select form-select-sm">
+                    <option value="">All Territories</option>
+                    {% for d in divisions %}<option value="{{ d.pk }}">{{ d.division_name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold" for="repDepartment">Department</label>
+                <select name="department" id="repDepartment" class="form-select form-select-sm">
+                    <option value="">All Departments</option>
+                    {% for dept in departments %}<option value="{{ dept.pk }}" data-division-id="{{ dept.division_id }}">{{ dept.department_name }} ({{ dept.division.division_code }})</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Railway Line</label>
+                <select name="railway_line" class="form-select form-select-sm">
+                    <option value="">All Lines</option>
+                    {% for ln in lines %}<option value="{{ ln.pk }}">{{ ln.line_name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Category</label>
+                <select name="category" class="form-select form-select-sm">
+                    <option value="">All Categories</option>
+                    {% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    {% for val, label in status_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Item Name Contains</label>
+                <input type="text" name="item_name" class="form-control form-control-sm" placeholder="Filter by item name...">
+            </div>
+            <div class="col-md-8 d-flex align-items-end justify-content-end flex-wrap gap-2">
+                <button type="submit" name="action" value="view" class="btn btn-rail-primary btn-sm"><i class="bi bi-eye me-1"></i> Preview Report</button>
+                <button type="submit" name="action" value="excel" class="btn btn-success btn-sm" data-no-disable><i class="bi bi-file-earmark-excel me-1"></i> Download Excel</button>
+                <button type="submit" name="action" value="save" class="btn btn-outline-primary btn-sm"><i class="bi bi-bookmark me-1"></i> Save Report</button>
+                <button type="submit" name="action" value="save_share" class="btn btn-rail-amber btn-sm"><i class="bi bi-share me-1"></i> Save &amp; Share with Viewers</button>
+            </div>
+        </div>
+    </form>
+</div>
+{% else %}
+<div class="alert alert-info small mb-3">
+    <i class="bi bi-info-circle-fill me-1"></i>
+    As a <strong>Viewer</strong>, you can access reports published and permitted by an Administrator below. Report generation and Excel downloads are restricted to Admins.
+</div>
+{% endif %}
+
+<div class="rail-card overflow-hidden">
+    <div class="rail-card-header">
+        <span class="fw-bold">{% if user.is_admin_role %}Saved Live Reports &amp; Filter Views{% else %}Live Reports Shared by Administrator{% endif %}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Report Code</th>
+                    <th>Title</th>
+                    <th>Report Type</th>
+                    <th class="text-end">Live Rows</th>
+                    <th>Generated By</th>
+                    <th>Date</th>
+                    <th>Viewer Access</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in saved_reports %}
+                <tr>
+                    <td class="fw-bold">{{ r.report_code }}</td>
+                    <td class="fw-semibold"><a href="{% url 'reports:report_detail' r.pk %}" class="text-decoration-none">{{ r.title }}</a></td>
+                    <td class="small">{{ r.get_report_type_display }}</td>
+                    <td class="text-end">{{ r.row_count }}</td>
+                    <td class="small">{{ r.generated_by.username|default:"Admin" }}</td>
+                    <td class="small">{{ r.generated_at|date:"Y-m-d H:i" }}</td>
+                    <td>
+                        {% if r.is_shared_with_viewers %}
+                        <span class="badge bg-success-subtle text-success">Permitted for Viewers</span>
+                        {% else %}
+                        <span class="badge bg-secondary-subtle text-secondary">Admin Only</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'reports:report_detail' r.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-eye me-1"></i> View</a>
+                        {% if user.is_admin_role %}
+                        <a href="{% url 'reports:report_edit' r.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit Report"><i class="bi bi-pencil"></i></a>
+                        <form method="post" action="{% url 'reports:report_toggle_share' r.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-warning btn-sm" title="Toggle Viewer Access">
+                                <i class="bi bi-{% if r.is_shared_with_viewers %}lock{% else %}unlock{% endif %}"></i>
+                            </button>
+                        </form>
+                        {% url 'reports:report_delete' r.pk as del_url %}
+                        {% include 'includes/delete_button.html' with action_url=del_url entity_name='saved report' item_label=r.report_code next_url=request.get_full_path %}
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center py-4 text-muted">No saved reports available yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.paginator.count > 0 %}
+    <div class="p-3 border-top">
+        {% include 'includes/pagination.html' %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const repDiv = document.getElementById('repDivision');
+    const repDept = document.getElementById('repDepartment');
+    if (repDiv && repDept) {
+        function syncReportDepartments() {
+            const divId = repDiv.value;
+            let ok = false;
+            Array.from(repDept.options).forEach(opt => {
+                if (!opt.value) { opt.hidden = false; return; }
+                const matches = !divId || opt.dataset.divisionId === divId;
+                opt.hidden = !matches;
+                if (matches && opt.selected) ok = true;
+            });
+            if (!ok) repDept.value = '';
+        }
+        repDiv.addEventListener('change', syncReportDepartments);
+        syncReportDepartments();
+    }
+});
+</script>
+{% endblock %}

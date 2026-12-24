@@ -1,0 +1,232 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{{ division.division_name }}{% endblock %}
+{% block page_title %}{{ division.division_name }} ({{ division.division_code }}) {% if division.is_active %}<span class="badge bg-success-subtle text-success fs-6 align-middle">Active</span>{% else %}<span class="badge bg-danger-subtle text-danger fs-6 align-middle">Inactive</span>{% endif %}{% endblock %}
+{% block page_subtitle %}
+<p class="text-muted small mb-0">
+    {% if division.railway_zone %}{{ division.railway_zone }} &middot;{% endif %}
+    {% if division.city %}City: <a href="{% url 'divisions:city_detail' division.city.pk %}" class="fw-semibold text-decoration-none">{{ division.city.name }}</a> &middot; {% endif %}
+    {{ division.location }} &middot; In-Charge: {{ division.in_charge }} ({{ division.contact_number|default:"N/A" }})
+    {% if division.contact_email %} &middot; Email: <strong>{{ division.contact_email }}</strong>{% endif %}
+</p>
+{% if division.remarks %}
+<p class="text-muted small mb-0 mt-1">Remarks: {{ division.remarks }}</p>
+{% endif %}
+<p class="text-muted small mb-0 mt-1">Created {{ division.created_at|date:"Y-m-d H:i" }} &middot; Last Updated {{ division.updated_at|date:"Y-m-d H:i" }}</p>
+{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'inventory:item_create' %}?division={{ division.pk }}" class="btn btn-rail-primary btn-sm"><i class="bi bi-box-seam me-1"></i> Add Inventory</a>
+<a href="{% url 'departments:department_create' %}?division={{ division.pk }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Add Department</a>
+<a href="{% url 'divisions:division_edit' division.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-pencil me-1"></i> Edit Territory</a>
+{% url 'divisions:division_delete' division.pk as del_url %}
+{% include 'includes/delete_button.html' with action_url=del_url entity_name='territory' item_label=division.division_name extra_note='Only unused territories can be deleted.' btn_label='Delete' %}
+{% endif %}
+<a href="{% url 'divisions:division_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Territories &amp; Cities</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4 tabular-nums">
+    <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card"><div class="kpi-label">Total Stock</div><div class="kpi-value">{{ division.total_qty }}</div></div></div>
+    <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card" style="border-left-color:#15803d;"><div class="kpi-label">Available</div><div class="kpi-value text-success">{{ division.available_qty }}</div></div></div>
+    <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card" style="border-left-color:#1d4ed8;"><div class="kpi-label">Issued</div><div class="kpi-value text-primary">{{ division.issued_qty }}</div></div></div>
+    <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card" style="border-left-color:#0f766e;"><div class="kpi-label">Received</div><div class="kpi-value">{{ division.received_qty }}</div></div></div>
+    <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card" style="border-left-color:#dc2626;"><div class="kpi-label">Faulty / Repair</div><div class="kpi-value text-danger">{{ division.faulty_qty }} / {{ division.under_repair_qty }}</div></div></div>
+    <div class="col-6 col-md-3 col-xl-2"><div class="kpi-card" style="border-left-color:#d97706;"><div class="kpi-label">Low Stock Items</div><div class="kpi-value text-warning-emphasis">{{ division.low_stock_count }}</div></div></div>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="rail-card-header bg-white">
+        <ul class="nav nav-pills rail-workspace-tabs gap-2" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#divItemsPane" type="button">
+                    <i class="bi bi-boxes me-1"></i> Inventory ({{ page_obj.paginator.count }})
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#divDeptsPane" type="button">
+                    <i class="bi bi-building-gear me-1"></i> Departments ({{ departments_list|length }})
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#divLinesPane" type="button">
+                    <i class="bi bi-signpost-split-fill me-1"></i> Railway Lines ({{ lines_list|length }})
+                </button>
+            </li>
+        </ul>
+    </div>
+
+    <div class="tab-content">
+        <!-- Tab 1: Division Inventory -->
+        <div class="tab-pane fade show active" id="divItemsPane">
+            <div class="p-3 border-bottom bg-light-subtle">
+                <form method="get" class="row g-2 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Switch Territory</label>
+                        <select name="division" class="form-select form-select-sm" onchange="this.form.submit()">
+                            {% for d in all_divisions %}
+                            <option value="{{ d.pk }}" {% if d.pk == division.pk %}selected{% endif %}>{{ d.division_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Department</label>
+                        <select name="department" class="form-select form-select-sm">
+                            <option value="">All Departments</option>
+                            {% for dept in departments %}
+                            <option value="{{ dept.pk }}" {% if filters.department == dept.pk|stringformat:"s" %}selected{% endif %}>{{ dept.department_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Item Category</label>
+                        <select name="category" class="form-select form-select-sm">
+                            <option value="">All Categories</option>
+                            {% for cat in categories %}
+                            <option value="{{ cat.pk }}" {% if filters.category == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Railway Line</label>
+                        <select name="railway_line" class="form-select form-select-sm">
+                            <option value="">All Lines</option>
+                            {% for ln in lines %}
+                            <option value="{{ ln.pk }}" {% if filters.railway_line == ln.pk|stringformat:"s" %}selected{% endif %}>{{ ln.line_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Status</label>
+                        <select name="status" class="form-select form-select-sm">
+                            <option value="">All Statuses</option>
+                            {% for val, label in status_choices %}
+                            <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex gap-1">
+                        <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm" title="From date">
+                        <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm" title="To date">
+                    </div>
+                    <div class="col-12 d-flex gap-2 justify-content-end mt-2">
+                        <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-funnel me-1"></i> Apply Filters</button>
+                        <a href="{% url 'divisions:division_detail' division.pk %}" class="btn btn-outline-secondary btn-sm">Clear</a>
+                    </div>
+                </form>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover rail-table mb-0 tabular-nums">
+                    <thead>
+                        <tr>
+                            <th>Inventory ID</th>
+                            <th>Item Name</th>
+                            <th>Category</th>
+                            <th>Department</th>
+                            <th>Line / Station</th>
+                            <th class="text-end">Total</th>
+                            <th class="text-end">Available</th>
+                            <th class="text-end">Issued</th>
+                            <th class="text-end">Faulty</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in page_obj %}
+                        <tr>
+                            <td><a href="{% url 'inventory:item_detail' item.pk %}" class="fw-semibold text-decoration-none">{{ item.inventory_id }}</a></td>
+                            <td>
+                                <div class="fw-semibold">{{ item.item_name }}</div>
+                                {% if item.serial_number %}<div class="small text-muted">SN: {{ item.serial_number }}</div>{% endif %}
+                            </td>
+                            <td><a href="{% url 'inventory:category_detail' item.category.pk %}" class="text-decoration-none">{{ item.category.name }}</a></td>
+                            <td>{{ item.department.department_name }}</td>
+                            <td class="small">{{ item.railway_line.line_name|default:"—" }} / {{ item.station_location|default:"Store" }}</td>
+                            <td class="text-end fw-bold">{{ item.total_quantity }}</td>
+                            <td class="text-end text-success fw-semibold">{{ item.available_quantity }}</td>
+                            <td class="text-end text-primary">{{ item.issued_quantity }}</td>
+                            <td class="text-end text-danger">{{ item.faulty_quantity }}</td>
+                            <td>{% status_badge item.inventory_status %}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="10" class="text-center py-4 text-muted">No inventory matching selected filters in this territory.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="p-3 border-top">
+                {% include 'includes/pagination.html' %}
+            </div>
+        </div>
+
+        <!-- Tab 2: Departments in this Division -->
+        <div class="tab-pane fade" id="divDeptsPane">
+            <div class="table-responsive">
+                <table class="table table-hover rail-table mb-0 tabular-nums">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Department Name</th>
+                            <th>In-Charge</th>
+                            <th class="text-end">Items</th>
+                            <th class="text-end">Total Stock</th>
+                            <th class="text-end">Available</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for dept in departments_list %}
+                        <tr>
+                            <td><span class="badge bg-dark-subtle text-dark">{{ dept.department_code }}</span></td>
+                            <td><a href="{% url 'departments:department_detail' dept.pk %}" class="fw-semibold text-decoration-none">{{ dept.department_name }}</a></td>
+                            <td class="small">{{ dept.in_charge }}</td>
+                            <td class="text-end">{{ dept.item_count }}</td>
+                            <td class="text-end fw-bold">{{ dept.total_qty }}</td>
+                            <td class="text-end text-success fw-semibold">{{ dept.avail_qty }}</td>
+                            <td>{% if dept.is_active %}<span class="badge bg-success-subtle text-success">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Inactive</span>{% endif %}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center py-4 text-muted">No departments configured in this territory yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Tab 3: Railway Lines in this Division -->
+        <div class="tab-pane fade" id="divLinesPane">
+            <div class="table-responsive">
+                <table class="table table-hover rail-table mb-0 tabular-nums">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Line / Section</th>
+                            <th>Department</th>
+                            <th>Station</th>
+                            <th class="text-end">Items</th>
+                            <th class="text-end">Total Stock</th>
+                            <th class="text-end">Available</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ln in lines_list %}
+                        <tr>
+                            <td><span class="badge bg-dark-subtle text-dark">{{ ln.line_code }}</span></td>
+                            <td><a href="{% url 'railway_lines:line_detail' ln.pk %}" class="fw-semibold text-decoration-none">{{ ln.line_name }}</a></td>
+                            <td class="small">{{ ln.department.department_name|default:"All" }}</td>
+                            <td class="small">{{ ln.station_location }}</td>
+                            <td class="text-end">{{ ln.item_count }}</td>
+                            <td class="text-end fw-bold">{{ ln.total_qty }}</td>
+                            <td class="text-end text-success fw-semibold">{{ ln.avail_qty }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center py-4 text-muted">No railway lines configured in this territory yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

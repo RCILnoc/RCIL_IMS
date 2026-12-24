@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block title %}Category Management{% endblock %}
+{% block page_title %}Category Management{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Manage MPLS NOC &amp; railway equipment categories across inventory and registers</p>{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'inventory:category_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Add Category</a>
+{% endif %}
+<a href="{% url 'inventory:item_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Inventory Master</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small fw-semibold mb-1">Search Categories</label>
+            <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Category name, code, description...">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Status</label>
+            <select name="is_active" class="form-select form-select-sm">
+                <option value="">All</option>
+                <option value="1" {% if is_active == '1' %}selected{% endif %}>Active</option>
+                <option value="0" {% if is_active == '0' %}selected{% endif %}>Inactive</option>
+            </select>
+        </div>
+        <div class="col-md-4 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-funnel me-1"></i> Filter</button>
+            <a href="{% url 'inventory:category_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Code</th>
+                    <th>Category Name</th>
+                    <th>Description</th>
+                    <th class="text-end">Items</th>
+                    <th class="text-end">Total Qty</th>
+                    <th class="text-end">Available</th>
+                    <th class="text-end">Issued</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cat in categories %}
+                <tr>
+                    <td><span class="badge bg-dark-subtle text-dark">{{ cat.code }}</span></td>
+                    <td><a href="{% url 'inventory:category_detail' cat.pk %}" class="fw-semibold text-decoration-none">{{ cat.name }}</a></td>
+                    <td class="small text-muted">{{ cat.description|default:"—" }}</td>
+                    <td class="text-end">{{ cat.item_count }}</td>
+                    <td class="text-end fw-bold">{{ cat.total_qty }}</td>
+                    <td class="text-end text-success fw-semibold">{{ cat.avail_qty }}</td>
+                    <td class="text-end text-primary">{{ cat.issued_qty }}</td>
+                    <td>{% if cat.is_active %}<span class="badge bg-success-subtle text-success">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Inactive</span>{% endif %}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'inventory:category_detail' cat.pk %}" class="btn btn-outline-primary btn-sm" title="View Category Items"><i class="bi bi-eye"></i></a>
+                        {% if user.is_admin_role %}
+                        <a href="{% url 'inventory:category_edit' cat.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit"><i class="bi bi-pencil"></i></a>
+                        <form method="post" action="{% url 'inventory:category_delete' cat.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm" data-confirm="Delete category '{{ cat.name }}'? Only categories with no linked inventory can be deleted." title="Delete"><i class="bi bi-trash me-1"></i>Delete</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="9" class="text-center py-4 text-muted">No categories defined yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="p-3 border-top">
+        {% include 'includes/pagination.html' %}
+    </div>
+</div>
+{% endblock %}

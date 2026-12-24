@@ -1,0 +1,65 @@
+<div class="border rounded-3 p-3 bg-light-subtle doc-viewer-card">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <div class="fw-semibold small text-dark">
+                <i class="bi bi-file-earmark-text me-1 text-primary"></i>{{ title }}
+            </div>
+            {% if has_ref and file_exists %}
+            <div class="small text-muted mt-1">
+                <span class="badge bg-white text-dark border me-1">{% if is_pdf %}PDF{% elif is_image %}Image{% else %}File{% endif %}</span>
+                <span class="fw-medium text-dark">{{ file_name }}</span>
+                {% if file_size %}<span class="ms-1">({{ file_size }})</span>{% endif %}
+                {% if uploaded_by %}
+                <span class="d-block mt-1">Uploaded by <strong>{{ uploaded_by.username }}</strong>{% if uploaded_at %} on {{ uploaded_at|date:"Y-m-d H:i" }}{% endif %}</span>
+                {% endif %}
+            </div>
+            {% elif has_ref %}
+            <div class="alert alert-warning py-1 px-2 small mb-0 mt-2">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                Document file <strong>{{ file_name }}</strong> is referenced in the database, but the file is missing from media storage.
+            </div>
+            {% else %}
+            <div class="small text-muted mt-1">
+                <i class="bi bi-info-circle me-1"></i>{{ empty_message }}
+            </div>
+            {% endif %}
+        </div>
+
+        {% if has_ref and file_exists %}
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+            <a href="{{ file_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-box-arrow-up-right me-1"></i> View Document
+            </a>
+            <a href="{{ download_url }}" download="{{ file_name }}" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-download me-1"></i> Download
+            </a>
+            {% if is_pdf or is_image %}
+            <button
+                type="button"
+                class="btn btn-outline-secondary btn-sm"
+                data-bs-toggle="collapse"
+                data-bs-target="#{{ viewer_id }}"
+                aria-expanded="true"
+                aria-controls="{{ viewer_id }}"
+            >
+                <i class="bi bi-eye me-1"></i> Preview
+            </button>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+    {% if has_ref and file_exists %}
+        {% if is_pdf or is_image %}
+        <div class="collapse show mt-3" id="{{ viewer_id }}">
+            <div class="doc-preview-box bg-white border rounded p-2 text-center">
+                {% if is_pdf %}
+                <iframe src="{{ file_url }}#view=FitH" class="doc-preview-frame" title="{{ title }}"></iframe>
+                {% elif is_image %}
+                <img src="{{ file_url }}" alt="{{ title }}" class="doc-preview-img img-fluid rounded">
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    {% endif %}
+</div>

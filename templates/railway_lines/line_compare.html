@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Compare Railway Lines{% endblock %}
+{% block page_title %}Compare Railway Lines / Sections{% endblock %}
+{% block page_actions %}
+<a href="{% url 'railway_lines:line_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Lines</a>
+{% endblock %}
+
+{% block content %}
+<div class="rail-card p-3 mb-4">
+    <form method="get">
+        <label class="form-label fw-semibold small mb-2">Select Railway Lines / Sections to Compare</label>
+        <div class="d-flex flex-wrap gap-3 mb-3">
+            {% for ln in all_lines %}
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="lines" value="{{ ln.pk }}" id="line_{{ ln.pk }}" {% if ln.pk in selected_ids %}checked{% endif %}>
+                <label class="form-check-label small" for="line_{{ ln.pk }}">{{ ln.line_code }} - {{ ln.line_name }}</label>
+            </div>
+            {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-rail-primary btn-sm"><i class="bi bi-bar-chart-fill me-1"></i> Compare Selected Lines</button>
+    </form>
+</div>
+
+<div class="rail-card p-3 mb-4">
+    <h2 class="h6 fw-bold mb-3">Side-by-Side Line Comparison Chart</h2>
+    <div style="height: 300px;"><canvas id="lineCompareChart"></canvas></div>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Line Code</th>
+                    <th>Line / Section</th>
+                    <th>Territory</th>
+                    <th class="text-end">Assigned</th>
+                    <th class="text-end">Available</th>
+                    <th class="text-end">Total Issued</th>
+                    <th class="text-end">Received</th>
+                    <th class="text-end">Faulty / Returned</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ln in compared_lines %}
+                <tr>
+                    <td><span class="badge bg-dark-subtle text-dark">{{ ln.line_code }}</span></td>
+                    <td><a href="{% url 'railway_lines:line_detail' ln.pk %}" class="fw-semibold text-decoration-none">{{ ln.line_name }}</a></td>
+                    <td>{{ ln.division.division_name }}</td>
+                    <td class="text-end fw-bold">{{ ln.assigned_qty }}</td>
+                    <td class="text-end text-success fw-semibold">{{ ln.available_qty }}</td>
+                    <td class="text-end text-primary">{{ ln.section_issued_total }}</td>
+                    <td class="text-end">{{ ln.section_received_total }}</td>
+                    <td class="text-end text-danger">{{ ln.faulty_qty }} / {{ ln.section_faulty_returns }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center py-4 text-muted">Select at least one railway line to compare.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{{ chart_data|json_script:"lineCompareChartData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const data = JSON.parse(document.getElementById('lineCompareChartData').textContent);
+    const ctx = document.getElementById('lineCompareChart');
+    if (ctx && data.labels.length) {
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: data.labels,
+                datasets: [
+                    { label: 'Available', data: data.available, backgroundColor: '#15803d' },
+                    { label: 'Issued to Line', data: data.issued, backgroundColor: '#1d4ed8' },
+                    { label: 'Received', data: data.received, backgroundColor: '#0284c7' },
+                    { label: 'Faulty / Returned', data: data.faulty, backgroundColor: '#dc2626' }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+        });
+    }
+});
+</script>
+{% endblock %}

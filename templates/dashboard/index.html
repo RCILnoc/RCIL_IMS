@@ -1,0 +1,532 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}MPLS NOC IMS &mdash; Operations Dashboard{% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">Live multi-territory NOC stock visibility, movement analytics, and operational alerts</p>{% endblock %}
+{% block page_actions %}
+{% if user.is_admin_role %}
+<a href="{% url 'inventory:item_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Add Inventory</a>
+<a href="{% url 'outgoing:issue_create' %}" class="btn btn-rail-amber btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i> Issue Stock</a>
+<a href="{% url 'inward:receipt_create' %}" class="btn btn-outline-success btn-sm"><i class="bi bi-box-arrow-in-down me-1"></i> Receive Inward</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if kpis.total_items == 0 and user.is_admin_role %}
+<div class="rail-card p-3 mb-3 border-start border-4 border-primary">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h2 class="h6 fw-bold mb-1 text-primary"><i class="bi bi-rocket-takeoff-fill me-1"></i> Quick Start Setup</h2>
+            <p class="small text-muted mb-0">Your inventory catalog is empty. Start by configuring territories/departments or adding your first equipment batch.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'divisions:division_list' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-diagram-3 me-1"></i> 1. Territories &amp; Cities</a>
+            <a href="{% url 'departments:department_list' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-building-gear me-1"></i> 2. Departments</a>
+            <a href="{% url 'inventory:item_create' %}" class="btn btn-rail-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> 3. Add First Inventory</a>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% if system_settings.system_notice %}
+<div class="alert alert-light border border-start-0 border-end-0 border-primary py-2 small d-flex justify-content-between align-items-center mb-3">
+    <span><i class="bi bi-broadcast text-primary me-2"></i><strong>Operations Bulletin:</strong> {{ system_settings.system_notice }}</span>
+    <div class="d-flex align-items-center gap-1 flex-wrap">
+        {% if kpis.in_transit_inventory > 0 %}
+        <a href="{% url 'transfers:transfer_list' %}?status=IN_TRANSIT" class="badge bg-info text-dark text-decoration-none">{{ kpis.in_transit_inventory }} Unit(s) In Transit</a>
+        {% endif %}
+        {% if kpis.overdue_issues_count > 0 %}
+        <a href="{% url 'outgoing:issue_list' %}?status=OVERDUE" class="badge bg-danger text-decoration-none">{{ kpis.overdue_issues_count }} Overdue Return(s)</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Row 1: Core Stock Metrics (6 balanced cards) -->
+<div class="row g-3 mb-3 tabular-nums">
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'inventory:item_list' %}" class="kpi-card-link">
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Total Items</div>
+                        <div class="kpi-value">{{ kpis.total_items }}</div>
+                    </div>
+                    <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-boxes"></i></span>
+                </div>
+                <div class="small text-muted">Catalog records</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'inventory:item_list' %}" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#0f2439;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Total Quantity</div>
+                        <div class="kpi-value">{{ kpis.total_quantity }}</div>
+                    </div>
+                    <span class="kpi-icon bg-secondary-subtle text-dark"><i class="bi bi-stack"></i></span>
+                </div>
+                <div class="small text-muted">Active stock units</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'inventory:item_list' %}?has_available=1" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#15803d;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Available</div>
+                        <div class="kpi-value text-success">{{ kpis.available_inventory }}</div>
+                    </div>
+                    <span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-check2-circle"></i></span>
+                </div>
+                <div class="small text-muted">Ready to issue</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'outgoing:issue_list' %}?pending=1" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#1d4ed8;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Issued / Outgoing</div>
+                        <div class="kpi-value text-primary">{{ kpis.issued_inventory }}</div>
+                    </div>
+                    <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-box-arrow-up-right"></i></span>
+                </div>
+                <div class="small text-muted">In field / use</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'inward:receipt_list' %}?accepted_only=1" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#0f766e;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Received (Inward)</div>
+                        <div class="kpi-value">{{ kpis.received_inventory }}</div>
+                    </div>
+                    <span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-box-arrow-in-down"></i></span>
+                </div>
+                <div class="small text-muted">Accepted inward</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'returns:return_list' %}" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#0284c7;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Returned</div>
+                        <div class="kpi-value">{{ kpis.returned_inventory }}</div>
+                    </div>
+                    <span class="kpi-icon bg-info-subtle text-info-emphasis"><i class="bi bi-arrow-return-left"></i></span>
+                </div>
+                <div class="small text-muted">In inspection: {{ kpis.returned_inspection_qty }}</div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Row 2: Exception & Network Structure KPIs (5 balanced cards) -->
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-3 mb-4 tabular-nums">
+    <div class="col">
+        <a href="{% url 'returns:return_list' %}?bucket=FAULTY" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#dc2626;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Faulty Inventory</div>
+                        <div class="kpi-value text-danger">{{ kpis.faulty_inventory }}</div>
+                    </div>
+                    <span class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-exclamation-octagon"></i></span>
+                </div>
+                <div class="small text-muted">Isolated stock</div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="{% url 'returns:return_list' %}?bucket=UNDER_REPAIR" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#d97706;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Under Repair</div>
+                        <div class="kpi-value text-warning-emphasis">{{ kpis.under_repair_inventory }}</div>
+                    </div>
+                    <span class="kpi-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-tools"></i></span>
+                </div>
+                <div class="small text-muted">Workshop / vendor</div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="{% url 'inventory:item_list' %}?low_stock=1" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:{% if kpis.low_stock_items > 0 %}#b91c1c{% else %}#15803d{% endif %};">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Low Stock Items</div>
+                        <div class="kpi-value {% if kpis.low_stock_items > 0 %}text-danger{% else %}text-success{% endif %}">{{ kpis.low_stock_items }}</div>
+                    </div>
+                    <span class="kpi-icon {% if kpis.low_stock_items > 0 %}bg-danger-subtle text-danger{% else %}bg-success-subtle text-success{% endif %}"><i class="bi bi-graph-down-arrow"></i></span>
+                </div>
+                <div class="small text-muted text-decoration-underline">{% if kpis.low_stock_items > 0 %}View alerts{% else %}All thresholds healthy{% endif %}</div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="{% url 'divisions:division_list' %}" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#475569;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Territories</div>
+                        <div class="kpi-value">{{ kpis.total_divisions }}</div>
+                    </div>
+                    <span class="kpi-icon bg-secondary-subtle text-dark"><i class="bi bi-diagram-3-fill"></i></span>
+                </div>
+                <div class="small text-muted">Active NOC territories</div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="{% url 'departments:department_list' %}" class="kpi-card-link">
+            <div class="kpi-card" style="border-left-color:#475569;">
+                <div class="kpi-top">
+                    <div>
+                        <div class="kpi-label">Departments</div>
+                        <div class="kpi-value">{{ kpis.total_departments }}</div>
+                    </div>
+                    <span class="kpi-icon bg-info-subtle text-info-emphasis"><i class="bi bi-building-gear"></i></span>
+                </div>
+                <div class="small text-muted">Operational NOC units</div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- 7 Dashboard Charts -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="rail-card overflow-hidden h-100">
+            <div class="rail-card-header">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-bar-chart-fill text-primary me-2"></i>1. Territory-Wise Inventory Distribution</h2>
+                <span class="badge bg-light text-muted border small">Stacked Stock</span>
+            </div>
+            <div class="p-3" style="height: 270px;"><canvas id="divisionChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="rail-card overflow-hidden h-100">
+            <div class="rail-card-header">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-pie-chart-fill text-success me-2"></i>2. Available vs Issued Mix</h2>
+            </div>
+            <div class="p-3" style="height: 270px;"><canvas id="availIssuedChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="rail-card overflow-hidden h-100">
+            <div class="rail-card-header">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-arrow-down-up text-info me-2"></i>3. Inward vs Outward Inventory (6 Months)</h2>
+            </div>
+            <div class="p-3" style="height: 250px;"><canvas id="inwardOutwardChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="rail-card overflow-hidden h-100">
+            <div class="rail-card-header">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-shield-exclamation text-danger me-2"></i>4. Faulty Inventory by Return Reason</h2>
+            </div>
+            <div class="p-3" style="height: 250px;"><canvas id="faultyStatsChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="rail-card overflow-hidden h-100">
+            <div class="rail-card-header">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-building text-primary me-2"></i>5. Department-Wise Inventory</h2>
+            </div>
+            <div class="p-3" style="height: 260px;"><canvas id="departmentChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="rail-card overflow-hidden h-100">
+            <div class="rail-card-header">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-signpost-split text-warning me-2"></i>6. Railway Line-Wise Inventory</h2>
+            </div>
+            <div class="p-3" style="height: 260px;"><canvas id="lineChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="col-12">
+        <div class="rail-card overflow-hidden">
+            <div class="rail-card-header">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-activity text-primary me-2"></i>7. Monthly Inventory Movements Trend</h2>
+                <span class="badge bg-light text-muted border small">All Transactions</span>
+            </div>
+            <div class="p-3" style="height: 250px;"><canvas id="monthlyMovementChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<!-- Operational Feeds & Alerts -->
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="rail-card h-100 overflow-hidden">
+            <div class="rail-card-header">
+                <span class="fw-bold"><i class="bi bi-exclamation-triangle-fill text-danger me-1"></i> Low-Stock Alerts</span>
+                <a href="{% url 'inventory:item_list' %}?low_stock=1" class="btn btn-outline-danger btn-sm">View All</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm rail-table mb-0 tabular-nums">
+                    <thead><tr><th>Inv ID</th><th>Item</th><th>Territory</th><th class="text-end">Avail / Trigger</th></tr></thead>
+                    <tbody>
+                        {% for item in low_stock_alerts %}
+                        <tr>
+                            <td><a href="{% url 'inventory:item_detail' item.pk %}" class="fw-semibold">{{ item.inventory_id }}</a></td>
+                            <td>{{ item.item_name }}</td>
+                            <td class="small">{{ item.division.division_code }}</td>
+                            <td class="text-end text-danger fw-bold">
+                                {{ item.available_quantity }} / {{ item.total_quantity }}
+                                <div class="small text-muted fw-normal">{{ item.low_stock_rule_display }}</div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center py-3 text-muted">No low stock alerts at this time.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="rail-card h-100 overflow-hidden">
+            <div class="rail-card-header">
+                <span class="fw-bold"><i class="bi bi-journal-check text-primary me-1"></i> Recent Stock Transactions</span>
+                <a href="{% url 'inventory:ledger_list' %}" class="btn btn-outline-primary btn-sm">Full Ledger</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm rail-table mb-0 tabular-nums">
+                    <thead><tr><th>Ledger ID</th><th>Item</th><th>Type</th><th class="text-end">Delta</th><th>By</th></tr></thead>
+                    <tbody>
+                        {% for l in recent_ledger %}
+                        <tr>
+                            <td class="small fw-semibold">{{ l.ledger_id }}</td>
+                            <td class="small"><a href="{% url 'inventory:item_detail' l.inventory_item.pk %}">{{ l.inventory_item.inventory_id }}</a> {{ l.inventory_item.item_name|truncatechars:22 }}</td>
+                            <td class="small">{{ l.get_transaction_type_display }}</td>
+                            <td class="text-end fw-bold {% if l.quantity_changed > 0 %}text-success{% elif l.quantity_changed < 0 %}text-danger{% endif %}">{% if l.quantity_changed > 0 %}+{% endif %}{{ l.quantity_changed }}</td>
+                            <td class="small text-muted">{{ l.performed_by.username|default:"System" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center py-3 text-muted">No recent stock transactions.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="rail-card h-100 overflow-hidden">
+            <div class="rail-card-header">
+                <span class="fw-bold">Recent Outgoing Issues</span>
+                <a href="{% url 'outgoing:issue_list' %}" class="small text-decoration-none">All &rarr;</a>
+            </div>
+            <div class="list-group list-group-flush small">
+                {% for o in recent_outgoing %}
+                <a href="{% url 'outgoing:issue_detail' o.pk %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                    <div><div class="fw-semibold">{{ o.transaction_id }} &middot; {{ o.inventory_item.item_name|truncatechars:26 }}</div><div class="text-muted">{{ o.recipient_name }} ({{ o.division.division_code }})</div></div>
+                    <span class="badge bg-primary-subtle text-primary">{{ o.quantity_issued }}</span>
+                </a>
+                {% empty %}<div class="p-3 text-muted">No outgoing issues yet.</div>{% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="rail-card h-100 overflow-hidden">
+            <div class="rail-card-header">
+                <span class="fw-bold">Recent Received Inventory</span>
+                <a href="{% url 'inward:receipt_list' %}" class="small text-decoration-none">All &rarr;</a>
+            </div>
+            <div class="list-group list-group-flush small">
+                {% for i in recent_inward %}
+                <a href="{% url 'inward:receipt_detail' i.pk %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                    <div><div class="fw-semibold">{{ i.transaction_id }} &middot; {{ i.inventory_item.item_name|truncatechars:26 }}</div><div class="text-muted">{{ i.get_inward_type_display }} ({{ i.receiving_division.division_code }})</div></div>
+                    {% status_badge i.inspection_status %}
+                </a>
+                {% empty %}<div class="p-3 text-muted">No inward receipts yet.</div>{% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="rail-card h-100 overflow-hidden">
+            <div class="rail-card-header">
+                <span class="fw-bold">Recent Faulty &amp; Returns</span>
+                <a href="{% url 'returns:return_list' %}" class="small text-decoration-none">All &rarr;</a>
+            </div>
+            <div class="list-group list-group-flush small">
+                {% for r in recent_faulty %}
+                <a href="{% url 'returns:return_detail' r.pk %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                    <div><div class="fw-semibold">{{ r.transaction_id }} &middot; {{ r.inventory_item.item_name|truncatechars:26 }}</div><div class="text-muted">{{ r.get_reason_for_return_display }}</div></div>
+                    {% status_badge r.repair_status %}
+                </a>
+                {% empty %}<div class="p-3 text-muted">No return records yet.</div>{% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ charts_payload|json_script:"dashboardChartsData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const payload = JSON.parse(document.getElementById('dashboardChartsData').textContent);
+
+    function getChartTheme() {
+        const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+        return {
+            textColor: isDark ? '#cbd5e1' : '#475569',
+            gridColor: isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(148, 163, 184, 0.2)',
+            pieBorder: isDark ? '#101c2f' : '#ffffff',
+        };
+    }
+
+    let chartTheme = getChartTheme();
+    if (typeof Chart !== 'undefined') {
+        Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+        Chart.defaults.color = chartTheme.textColor;
+        Chart.defaults.plugins.legend.labels.usePointStyle = true;
+        Chart.defaults.plugins.legend.labels.boxWidth = 8;
+    }
+
+    const charts = [];
+
+    charts.push(new Chart(document.getElementById('divisionChart'), {
+        type: 'bar',
+        data: {
+            labels: payload.division_chart.labels,
+            datasets: [
+                { label: 'Available', data: payload.division_chart.available, backgroundColor: '#15803d', borderRadius: 4 },
+                { label: 'Issued', data: payload.division_chart.issued, backgroundColor: '#1d4ed8', borderRadius: 4 },
+                { label: 'Faulty', data: payload.division_chart.faulty, backgroundColor: '#dc2626', borderRadius: 4 },
+                { label: 'Under Repair', data: payload.division_chart.repair, backgroundColor: '#d97706', borderRadius: 4 }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { stacked: true, grid: { display: false } },
+                y: { stacked: true, beginAtZero: true, grid: { color: chartTheme.gridColor } }
+            }
+        }
+    }));
+
+    const availIssuedChart = new Chart(document.getElementById('availIssuedChart'), {
+        type: 'doughnut',
+        data: {
+            labels: payload.available_vs_issued.labels,
+            datasets: [{
+                data: payload.available_vs_issued.values,
+                backgroundColor: ['#15803d', '#1d4ed8', '#dc2626', '#d97706', '#0284c7', '#7c3aed'],
+                borderWidth: 2,
+                borderColor: chartTheme.pieBorder
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '62%' }
+    });
+    charts.push(availIssuedChart);
+
+    charts.push(new Chart(document.getElementById('inwardOutwardChart'), {
+        type: 'bar',
+        data: {
+            labels: payload.inward_vs_outward.labels,
+            datasets: [
+                { label: 'Inward Accepted', data: payload.inward_vs_outward.inward, backgroundColor: '#0f766e', borderRadius: 5 },
+                { label: 'Outgoing Issued', data: payload.inward_vs_outward.outward, backgroundColor: '#d97706', borderRadius: 5 }
+            ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: chartTheme.gridColor } } } }
+    }));
+
+    charts.push(new Chart(document.getElementById('faultyStatsChart'), {
+        type: 'bar',
+        data: {
+            labels: payload.faulty_stats.labels.length ? payload.faulty_stats.labels : ['No Faulty Returns'],
+            datasets: [{
+                label: 'Quantity Returned',
+                data: payload.faulty_stats.values.length ? payload.faulty_stats.values : [0],
+                backgroundColor: '#dc2626',
+                borderRadius: 5
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: chartTheme.gridColor } } } }
+    }));
+
+    charts.push(new Chart(document.getElementById('departmentChart'), {
+        type: 'bar',
+        data: {
+            labels: payload.department_chart.labels,
+            datasets: [
+                { label: 'Available', data: payload.department_chart.available, backgroundColor: '#1e4d7b', borderRadius: 4 },
+                { label: 'Issued', data: payload.department_chart.issued, backgroundColor: '#f59e0b', borderRadius: 4 }
+            ]
+        },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { beginAtZero: true, grid: { color: chartTheme.gridColor } }, y: { grid: { display: false } } } }
+    }));
+
+    charts.push(new Chart(document.getElementById('lineChart'), {
+        type: 'bar',
+        data: {
+            labels: payload.line_chart.labels,
+            datasets: [
+                { label: 'Available', data: payload.line_chart.available, backgroundColor: '#15803d', borderRadius: 4 },
+                { label: 'Issued', data: payload.line_chart.issued, backgroundColor: '#1d4ed8', borderRadius: 4 },
+                { label: 'Faulty', data: payload.line_chart.faulty, backgroundColor: '#dc2626', borderRadius: 4 }
+            ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: chartTheme.gridColor } } } }
+    }));
+
+    charts.push(new Chart(document.getElementById('monthlyMovementChart'), {
+        type: 'line',
+        data: {
+            labels: payload.monthly_movements.labels,
+            datasets: [
+                { label: 'Inward', data: payload.monthly_movements.inward, borderColor: '#0f766e', backgroundColor: '#0f766e', tension: 0.3, fill: false, pointRadius: 3 },
+                { label: 'Issued', data: payload.monthly_movements.issued, borderColor: '#1d4ed8', backgroundColor: '#1d4ed8', tension: 0.3, fill: false, pointRadius: 3 },
+                { label: 'Returns', data: payload.monthly_movements.returns, borderColor: '#dc2626', backgroundColor: '#dc2626', tension: 0.3, fill: false, pointRadius: 3 },
+                { label: 'Transfers', data: payload.monthly_movements.transfers, borderColor: '#7c3aed', backgroundColor: '#7c3aed', tension: 0.3, fill: false, pointRadius: 3 }
+            ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: chartTheme.gridColor } } } }
+    }));
+
+    window.addEventListener('rail-theme-change', function () {
+        if (typeof Chart === 'undefined') return;
+        chartTheme = getChartTheme();
+        Chart.defaults.color = chartTheme.textColor;
+        availIssuedChart.data.datasets[0].borderColor = chartTheme.pieBorder;
+        charts.forEach(function (chart) {
+            if (chart.options && chart.options.scales) {
+                Object.values(chart.options.scales).forEach(function (scale) {
+                    if (!scale.ticks) scale.ticks = {};
+                    scale.ticks.color = chartTheme.textColor;
+                    if (scale.grid && scale.grid.display !== false) {
+                        scale.grid.color = chartTheme.gridColor;
+                    }
+                });
+            }
+            if (chart.options && chart.options.plugins && chart.options.plugins.legend && chart.options.plugins.legend.labels) {
+                chart.options.plugins.legend.labels.color = chartTheme.textColor;
+            }
+            chart.update('none');
+        });
+    });
+});
+</script>
+{% endblock %}

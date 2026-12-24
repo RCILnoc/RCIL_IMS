@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% load inventory_tags %}
+{% block title %}{{ category.name }} - Category{% endblock %}
+{% block page_title %}Category: {{ category.name }} ({{ category.code }}){% endblock %}
+{% block page_subtitle %}<p class="text-muted small mb-0">{{ category.description|default:"No description provided." }}</p>{% endblock %}
+{% block page_actions %}
+<a href="{% url 'inventory:item_list' %}?tab=items&category={{ category.pk }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-boxes me-1"></i> Open in Inventory Master</a>
+{% if user.is_admin_role %}
+<a href="{% url 'inventory:item_create' %}?category={{ category.pk }}" class="btn btn-rail-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Add Item in Category</a>
+<a href="{% url 'inventory:category_edit' category.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-pencil me-1"></i> Edit Category</a>
+{% url 'inventory:category_delete' category.pk as del_url %}
+{% include 'includes/delete_button.html' with action_url=del_url entity_name='category' item_label=category.name extra_note='Only unused categories can be deleted.' btn_label='Delete' %}
+{% endif %}
+<a href="{% url 'inventory:item_list' %}?tab=categories" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Inventory &amp; Categories</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4 tabular-nums">
+    <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Items in Category</div><div class="kpi-value">{{ category.item_count }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Total Stock</div><div class="kpi-value">{{ category.total_qty }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="kpi-card" style="border-left-color:#15803d;"><div class="kpi-label">Available</div><div class="kpi-value text-success">{{ category.avail_qty }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="kpi-card" style="border-left-color:#dc2626;"><div class="kpi-label">Issued / Faulty</div><div class="kpi-value text-primary">{{ category.issued_qty }} / <span class="text-danger">{{ category.faulty_qty }}</span></div></div></div>
+</div>
+
+<div class="rail-card p-3 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small fw-semibold mb-1">Search Items in {{ category.name }}</label>
+            <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Inventory ID, item name, serial number...">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold mb-1">Status</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}<option value="{{ val }}" {% if status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-rail-primary btn-sm flex-grow-1"><i class="bi bi-funnel me-1"></i> Filter</button>
+            <a href="{% url 'inventory:category_detail' category.pk %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="rail-card overflow-hidden">
+    <div class="rail-card-header fw-bold">Inventory Items Under {{ category.name }}</div>
+    <div class="table-responsive">
+        <table class="table table-hover rail-table mb-0 tabular-nums">
+            <thead>
+                <tr>
+                    <th>Inventory ID</th>
+                    <th>Item Name</th>
+                    <th>Territory / Dept</th>
+                    <th>Storage</th>
+                    <th class="text-end">Total</th>
+                    <th class="text-end">Available</th>
+                    <th class="text-end">Issued</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in page_obj %}
+                <tr>
+                    <td><a href="{% url 'inventory:item_detail' item.pk %}" class="fw-bold text-decoration-none">{{ item.inventory_id }}</a></td>
+                    <td>{{ item.item_name }}</td>
+                    <td class="small">{{ item.division.division_name }} / {{ item.department.department_name }}</td>
+                    <td class="small">{{ item.storage_location.name|default:item.station_location|default:"—" }}</td>
+                    <td class="text-end fw-bold">{{ item.total_quantity }}</td>
+                    <td class="text-end text-success fw-semibold">{{ item.available_quantity }}</td>
+                    <td class="text-end text-primary">{{ item.issued_quantity }}</td>
+                    <td>{% status_badge item.inventory_status %}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center py-4 text-muted">No inventory items assigned to this category yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="p-3 border-top">{% include 'includes/pagination.html' %}</div>
+</div>
+{% endblock %}
